@@ -176,6 +176,18 @@ class Library(Base):
         M.update_item(anime['id'], {'favorite': False})
         self.assertEqual([x['title'] for x in M.query(typ='favorites')['items']], ['Fav movie'])
 
+    def test_status_group_aliases_and_legacy_audio_hidden(self):
+        M.add_item({'type': 'anime', 'title': 'Watching anime', 'status': 'Watching'})
+        M.add_item({'type': 'manga', 'title': 'Reading manga', 'status': 'Reading'})
+        M.add_item({'type': 'movie', 'title': 'Completed movie', 'status': 'Watched'})
+        M.add_item({'type': 'anime', 'title': 'Planned anime', 'status': 'Plan to Watch'})
+        M.add_item({'type': 'music', 'title': 'Legacy track', 'status': 'Listening', 'favorite': True})
+        self.assertEqual({x['title'] for x in M.query(status='Watching')['items']}, {'Watching anime', 'Reading manga'})
+        self.assertEqual([x['title'] for x in M.query(status='Completed')['items']], ['Completed movie'])
+        self.assertEqual([x['title'] for x in M.query(status='Planning')['items']], ['Planned anime'])
+        self.assertEqual({x['title'] for x in M.query()['items']}, {'Watching anime', 'Reading manga', 'Completed movie', 'Planned anime'})
+        self.assertEqual(M.query()['counts']['favorites'], 0)
+
     def test_backup_roundtrip(self):
         M.add_item({'type': 'movie', 'title': 'Keep me', 'rating': 8, 'notes': 'n', 'favorite': True})
         data = json.loads(json.dumps(M.export_backup()))

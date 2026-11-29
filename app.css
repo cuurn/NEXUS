@@ -903,5 +903,5 @@ html.nx-idle *, html.nx-idle *::before, html.nx-idle *::after { animation-play-s
 @media(max-width:720px){.nx-ext-card{align-items:flex-start;flex-wrap:wrap}.nx-ext-actions{width:100%;padding-left:64px}.nx-ext-hero{padding:20px}.nx-ext-toolbar{align-items:stretch;flex-direction:column}.nx-ext-search{width:100%}.nx-ext-meta{gap:7px}}
 
 /* Fullscreen edge treatment: a crisp white bottom hairline, without affecting windowed mode. */
-:fullscreen #app::after, #app:fullscreen::after { content:""; position:fixed; z-index:99999; left:0; right:0; bottom:0; height:1px; background:#fff; pointer-events:none; }
+:fullscreen #app::after, #app:fullscreen::after, body.nx-fullscreen::after { content:""; position:fixed; z-index:99999; left:0; right:0; bottom:0; height:1px; background:#fff; pointer-events:none; }
 :fullscreen, :fullscreen body { background:#000; }

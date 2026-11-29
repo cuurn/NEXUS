@@ -905,3 +905,27 @@ html.nx-idle *, html.nx-idle *::before, html.nx-idle *::after { animation-play-s
 /* Fullscreen edge treatment: a crisp white bottom hairline, without affecting windowed mode. */
 :fullscreen #app::after, #app:fullscreen::after, body.nx-fullscreen::after { content:""; position:fixed; z-index:99999; left:0; right:0; bottom:0; height:1px; background:#fff; pointer-events:none; }
 :fullscreen, :fullscreen body { background:#000; }
+
+html[data-theme="ORBITAL"] body{background-image:linear-gradient(rgba(91,190,224,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(91,190,224,.025) 1px,transparent 1px);background-size:34px 34px}
+html[data-theme="ORBITAL"] #side{background:linear-gradient(180deg,#101c29 0%,#09111a 56%,#070c13 100%);border-right-color:#244052}
+html[data-theme="ORBITAL"] .brand{border-bottom-color:#244052}html[data-theme="ORBITAL"] .logo{filter:drop-shadow(0 0 15px #69e6ff88)}
+html[data-theme="ORBITAL"] .card{border-radius:7px;background:linear-gradient(145deg,color-mix(in srgb,var(--panel) 96%,#1b3a4b),var(--panel));border-color:#244052;box-shadow:inset 0 1px rgba(145,220,245,.035),0 8px 26px rgba(0,0,0,.16)}
+html[data-theme="ORBITAL"] .card:hover{border-color:#3a7189}html[data-theme="ORBITAL"] .nav-i,#navInd{border-radius:5px}
+html[data-theme="ORBITAL"] #navInd{background:linear-gradient(90deg,#17374a,#102330)}html[data-theme="ORBITAL"] .hero{border-left:2px solid var(--accent)}
+html[data-theme="ORBITAL"] .badge{border-radius:3px;letter-spacing:.8px}
+html[data-theme="ORBITAL"] #boot{background-image:linear-gradient(rgba(105,230,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(105,230,255,.035) 1px,transparent 1px);background-size:28px 28px}
+html[data-theme="ORBITAL"] .boot-box{border:1px solid #244052;padding:34px;background:rgba(7,12,19,.78);box-shadow:0 0 70px #69e6ff12}
+.world-layout{display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:14px;align-items:start}.world-viewport{position:relative;min-height:570px;height:min(68vh,720px);overflow:hidden;border:1px solid var(--line);border-radius:var(--r);background:#080d14}
+.world-viewport-top{position:absolute;z-index:2;top:15px;left:18px;right:18px;display:flex;justify-content:space-between;font:600 10px var(--mono);letter-spacing:1.4px;color:#8aa6b8;pointer-events:none}
+.world-live{color:#78e7bb;display:flex;align-items:center;gap:7px}.world-live i{width:6px;height:6px;border-radius:50%;background:#78e7bb;box-shadow:0 0 10px #78e7bb}
+#worldCanvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}#worldCanvas:active{cursor:grabbing}.world-load-error{position:absolute;left:18px;top:50%;color:#8aa6b8;font:12px var(--mono);pointer-events:none}
+.world-hint{position:absolute;bottom:15px;left:18px;color:#70899b;font:10px var(--mono);letter-spacing:1.1px;pointer-events:none}.world-side{display:flex;flex-direction:column;gap:12px}
+.world-detail{min-height:160px}.world-detail-kicker{color:var(--accent);font:600 9px var(--mono)}.world-detail h3{margin:12px 0 7px;font:650 17px var(--disp)}
+.world-detail p{color:var(--dim);font-size:12px;line-height:1.5;margin:0}.world-detail-value{margin-top:14px;color:var(--accent2);font:600 12px var(--mono)}
+.world-metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}.world-metric{background:var(--panel2);padding:10px;border:1px solid var(--line);border-radius:6px;display:flex;flex-direction:column;gap:5px}
+.world-metric span{color:var(--dim);font:10px var(--mono)}.world-metric b{color:var(--accent);font:600 20px var(--mono)}
+.world-node-list{display:flex;flex-direction:column;gap:3px}.world-node-btn{display:flex;align-items:center;gap:10px;text-align:left;padding:8px;border-radius:5px;color:var(--dim);font:11px var(--mono)}
+.world-node-btn i{width:7px;height:7px;border-radius:50%;background:#436277;box-shadow:0 0 8px #436277}.world-node-btn:hover,.world-node-btn.on{color:var(--text);background:var(--hover)}
+.world-node-btn.on i{background:var(--accent);box-shadow:0 0 10px var(--accent)}
+@media(max-width:1050px){.world-layout{grid-template-columns:1fr}.world-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.world-viewport{height:520px}}
+@media(max-width:650px){.world-side{grid-template-columns:1fr}.world-viewport{min-height:420px;height:55vh}}

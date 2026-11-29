@@ -2730,7 +2730,7 @@ function hmHtml() {
   const MD = { v: 0, tab: 'library', lib: null, st: null, q: '', type: 'all', status: 'all', sort: 'recent', src: 'anilist', sq: '', res: null,
     busy: false, err: '', edit: null, manual: null, job: null, jobNote: '', loading: false,
     filters: { genre: '', year_from: '', year_to: '', rating_min: '' }, customLists: null, selectedList: '', customItems: [],
-    stats: null, activity: null, rankings: null, month: new Date().toISOString().slice(0, 7), random: null, recs: null, seasonal: null,
+    stats: null, activity: null, rankings: null, recap: null, tiers: null, characters: null, similar: null, franchiseItems: null, selected: [], month: new Date().toISOString().slice(0, 7), random: null, recs: null, seasonal: null,
     seasonYear: new Date().getFullYear(), season: ['WINTER','SPRING','SUMMER','FALL'][Math.floor(new Date().getMonth()/3)] };
 
   const bump = () => { MD.v++; refresh(); };
@@ -2756,6 +2756,9 @@ function hmHtml() {
   async function loadCustomItems() { if (!MD.selectedList) { MD.customItems = []; bump(); return; } try { const r = await getJ(API + 'custom_list?id=' + encodeURIComponent(MD.selectedList)); MD.customItems = r.items || []; } catch (e) { MD.customItems = []; } bump(); }
   async function loadStats() { if (MD.statsBusy) return; MD.statsBusy = true; try { MD.stats = await getJ(API + 'stats'); } catch (e) { MD.stats = { error: true }; } MD.statsBusy = false; bump(); }
   async function loadRankings() { if (MD.rankingsBusy) return; MD.rankingsBusy = true; try { MD.rankings = (await getJ(API + 'rankings')).items || []; } catch (e) { MD.rankings = []; } MD.rankingsBusy = false; bump(); }
+  async function loadRecap() { if (MD.recapBusy) return; MD.recapBusy = true; try { MD.recap = await getJ(API + 'yearly_recap?year=' + new Date().getFullYear()); } catch (e) { MD.recap = { error: true }; } MD.recapBusy = false; bump(); }
+  async function loadTiers() { if (MD.tiersBusy) return; MD.tiersBusy = true; try { MD.tiers = await getJ(API + 'tiers'); } catch (e) { MD.tiers = { tiers: {} }; } MD.tiersBusy = false; bump(); }
+  async function loadCharacters() { if (MD.charactersBusy) return; MD.charactersBusy = true; try { MD.characters = (await getJ(API + 'characters')).characters || []; } catch (e) { MD.characters = []; } MD.charactersBusy = false; bump(); }
   async function loadActivity() { if (MD.activityBusy) return; MD.activityBusy = true; try { MD.activity = await getJ(API + 'activity?month=' + encodeURIComponent(MD.month)); } catch (e) { MD.activity = { month: MD.month, days: {}, events: [] }; } MD.activityBusy = false; bump(); }
   async function loadRecs() { if (MD.recsBusy) return; MD.recsBusy = true; bump(); try { MD.recs = await getJ(API + 'recommendations'); } catch (e) { MD.recs = { items: [], note: 'Recommendations could not be loaded. Check your connection.' }; } MD.recsBusy = false; bump(); }
   async function loadSeasonal() { if (MD.seasonBusy) return; MD.seasonBusy = true; bump(); try { MD.seasonal = await getJ(API + `seasonal?year=${MD.seasonYear}&season=${MD.season}`); } catch (e) { MD.seasonal = { items: [], livechart_url: `https://www.livechart.me/${MD.season.toLowerCase()}-${MD.seasonYear}/tv`, error: true }; } MD.seasonBusy = false; bump(); }
@@ -2785,7 +2788,7 @@ function hmHtml() {
   }
   function itemCard(it) {
     const p = it.progress || {}, pct = p.total ? Math.min(100, Math.round(p.cur * 100 / p.total)) : 0;
-    return `<div class="md-list-row" data-x="mdopen" data-id="${esc(it.id)}">
+    return `<div class="md-list-row" data-x="mdopen" data-id="${esc(it.id)}"><input type="checkbox" class="md-select" data-xc="mdselect" data-id="${esc(it.id)}" ${MD.selected.includes(it.id) ? 'checked' : ''} aria-label="Select ${esc(it.title)}">
       <div class="md-row-title">${poster(it, 'sm')}<div class="md-row-name"><b title="${esc(it.title)}">${esc(it.title)}</b><span>${sub(it) || '&nbsp;'}</span></div></div>
       <div class="md-row-score">${it.rating ? `<span class="md-score">★ ${it.rating.toFixed ? it.rating.toFixed(1) : it.rating}</span>` : '<span class="md-muted">—</span>'}</div>
       <div class="md-row-progress">${p.unit && (p.total || p.cur) ? `<span>${p.cur}${p.total ? ' / ' + p.total : ''}</span>${p.total ? `<i class="md-progress-track"><b style="width:${pct}%"></b></i>` : ''}` : '<span class="md-muted">—</span>'}</div>
@@ -2822,7 +2825,8 @@ function hmHtml() {
     if (!L0.items.length) return bar + `<div class="card empty">${total ? 'Nothing matches that filter.' : MD.type === 'favorites' ? 'No favorites yet. Tap the star on any title to add it here.' : 'Your library is empty. Use <b>Discover</b> to search anime, manga, manhwa, manhua, movies and TV, or bring in your AniList lists and IMDb exports from <b>Connections</b>.'}</div>`;
     const groups = GROUPS.map(group => ({ label: group.label, items: L0.items.filter(it => group.statuses.includes(it.status)) })).filter(g => g.items.length);
     const tableHead = `<div class="md-list-head"><span>Title</span><span>Score</span><span>Progress</span><span>Type</span><span></span></div>`;
-    return bar + `<div class="md-sections">${groups.map(g => `<section class="md-section"><div class="md-section-head"><h3>${g.label}</h3><span>${g.items.length}</span></div>${tableHead}<div class="md-list">${g.items.map(itemCard).join('')}</div></section>`).join('')}</div>`;
+    const bulk = `<div class="md-tool-card"><div class="md-tool-head"><div><h3>Bulk edit</h3><p>${MD.selected.length} selected. Tick titles below, choose a field, then apply.</p></div><button class="btn sm" data-x="mdselectall">Select visible</button></div><div class="md-bar2"><select id="md-bulk-status" class="md-sel"><option value="">Keep status</option>${['Completed','Watching','Planning','Paused','Dropped'].map(x=>`<option>${x}</option>`).join('')}</select><select id="md-bulk-tier" class="md-sel"><option value="">Keep tier</option>${['S','A','B','C','D','F'].map(x=>`<option>${x}</option>`).join('')}</select><select id="md-bulk-fav" class="md-sel"><option value="">Keep favorite</option><option value="true">Favorite</option><option value="false">Unfavorite</option></select><button class="btn pri sm" data-x="mdbulk">Apply to selected</button><button class="btn sm" data-x="mdclearselect">Clear</button></div></div>`;
+    return bar + bulk + `<div class="md-sections">${groups.map(g => `<section class="md-section"><div class="md-section-head"><h3>${g.label}</h3><span>${g.items.length}</span></div>${tableHead}<div class="md-list">${g.items.map(itemCard).join('')}</div></section>`).join('')}</div>`;
   }
 
   // ------------------------------------------------------------------ edit / manual modal
@@ -2844,6 +2848,11 @@ function hmHtml() {
         ${p.unit ? `<label>Progress (${esc(p.unit)})<span class="row" style="gap:6px"><input id="mde-cur" type="number" min="0" value="${p.cur}"><span>of</span><input id="mde-total" type="number" min="0" value="${p.total || ''}" placeholder="?"></span></label>` : ''}
         <label>My rating (0-10)<input id="mde-rating" type="number" min="0" max="10" step="0.5" value="${it.rating ?? ''}" placeholder="not rated"></label>
         <label>Personal rank<input id="mde-rank" type="number" min="1" max="9999" value="${it.rank ?? ''}" placeholder="not ranked"></label>
+        <label>Time spent (minutes)<input id="mde-time" type="number" min="0" max="10000000" value="${it.time_spent_minutes || 0}"></label>
+        <label>Tier<select id="mde-tier"><option value="">No tier</option>${['S','A','B','C','D','F'].map(t=>`<option${it.tier===t?' selected':''}>${t}</option>`).join('')}</select></label>
+        <label>Franchise / series<input id="mde-franchise" value="${esc(it.franchise || '')}" placeholder="e.g. Star Wars"></label>
+        <label class="wide">Alternative titles (one per line)<textarea id="mde-aliases" rows="2">${esc((it.aliases || []).join('\n'))}</textarea></label>
+        <label class="wide">Characters (one per line)<textarea id="mde-characters" rows="2">${esc((it.characters || []).join('\n'))}</textarea></label>
         <label class="wide">Notes<textarea id="mde-notes" rows="3">${esc(it.notes)}</textarea></label>
         <details class="wide"><summary>Details</summary><div class="md-form" style="margin-top:8px">
           <label>Title<input id="mde-title" value="${esc(it.title)}"></label><label>${it.type === 'movie' ? 'Director' : it.type === 'anime' ? 'Studio' : AL.includes(it.type) ? 'Author / artist' : 'Creator / artist'}<input id="mde-creator" value="${esc(it.creator)}"></label>
@@ -2897,7 +2906,7 @@ function hmHtml() {
     const s = MD.stats, bars = Object.entries(s.by_type || {}).filter(([,n])=>n).map(([k,n])=>`<div class="md-stat-line"><span>${TL[k]}</span><b>${n}</b><i><em style="width:${s.total ? n*100/s.total : 0}%"></em></i></div>`).join('');
     const status = Object.entries(s.by_status || {}).map(([k,n])=>`<div class="md-stat-pill"><b>${n}</b><span>${k}</span></div>`).join('');
     const genres = (s.top_genres || []).map(g=>`<div class="md-stat-line"><span>${esc(g.name)}</span><b>${g.count}</b><i><em style="width:${s.top_genres[0]?.count ? g.count*100/s.top_genres[0].count : 0}%"></em></i></div>`).join('');
-    return `<div class="md-stat-grid"><div class="md-stat-tile"><span>Total titles</span><b>${s.total}</b></div><div class="md-stat-tile"><span>Favorites</span><b>${s.favorites}</b></div><div class="md-stat-tile"><span>Average rating</span><b>${s.average_rating ?? '—'}</b></div><div class="md-stat-tile"><span>Rewatches / rereads</span><b>${s.rewatches}</b></div><div class="md-tool-card"><h3>Library breakdown</h3>${bars || '<div class="md-empty">Add titles to see your breakdown.</div>'}</div><div class="md-tool-card"><h3>Status breakdown</h3><div class="md-stat-pills">${status}</div></div><div class="md-tool-card"><h3>Top genres</h3>${genres || '<div class="md-empty">Genre data will appear as you add titles.</div>'}</div><div class="md-tool-card"><h3>Progress totals</h3><div class="md-stat-pills"><div class="md-stat-pill"><b>${s.progress?.episodes || 0}</b><span>Episodes</span></div><div class="md-stat-pill"><b>${s.progress?.chapters || 0}</b><span>Chapters</span></div></div></div></div>`;
+    return `<div class="md-stat-grid"><div class="md-stat-tile"><span>Total titles</span><b>${s.total}</b></div><div class="md-stat-tile"><span>Favorites</span><b>${s.favorites}</b></div><div class="md-stat-tile"><span>Average rating</span><b>${s.average_rating ?? '—'}</b></div><div class="md-stat-tile"><span>Rewatches / rereads</span><b>${s.rewatches}</b></div><div class="md-stat-tile"><span>Time spent</span><b>${Math.floor((s.time_spent_minutes||0)/60)}h ${(s.time_spent_minutes||0)%60}m</b></div><div class="md-tool-card"><h3>Library breakdown</h3>${bars || '<div class="md-empty">Add titles to see your breakdown.</div>'}</div><div class="md-tool-card"><h3>Status breakdown</h3><div class="md-stat-pills">${status}</div></div><div class="md-tool-card"><h3>Top genres</h3>${genres || '<div class="md-empty">Genre data will appear as you add titles.</div>'}</div><div class="md-tool-card"><h3>Score distribution</h3>${Object.entries(s.score_distribution||{}).map(([k,n])=>`<div class="md-stat-line"><span>${k}</span><b>${n}</b><i><em style="width:${s.rated?n*100/s.rated:0}%"></em></i></div>`).join('') || '<div class="md-empty">No ratings yet.</div>'}</div><div class="md-tool-card"><h3>Tier distribution</h3><div class="md-stat-pills">${Object.entries(s.tier_counts||{}).map(([k,n])=>`<div class="md-stat-pill"><b>${n}</b><span>${k} tier</span></div>`).join('')}</div></div><div class="md-tool-card"><h3>Progress totals</h3><div class="md-stat-pills"><div class="md-stat-pill"><b>${s.progress?.episodes || 0}</b><span>Episodes</span></div><div class="md-stat-pill"><b>${s.progress?.chapters || 0}</b><span>Chapters</span></div></div></div></div>`;
   }
   function calendarHtml() {
     if (!MD.activity || MD.activity.month !== MD.month) { setTimeout(loadActivity, 0); return '<div class="empty">Loading activity…</div>'; }
@@ -2912,11 +2921,14 @@ function hmHtml() {
     const items = MD.rankings;
     return `<div class="md-tool-card"><div class="md-tool-head"><div><h2>Personal rankings</h2><p>Give titles a rank in their edit window. Lower numbers rank higher.</p></div><button class="btn sm" data-x="mdtab" data-v="library">Open library</button></div>${items.length ? `<div class="md-list">${items.map(i=>`<div class="md-list-row"><b>#${i.rank}</b><div class="md-row-title" data-x="mdopen" data-id="${esc(i.id)}">${poster(i,'sm')}<div class="md-row-name"><b>${esc(i.title)}</b><span>${TL1[i.type]}</span></div></div><span>${i.rating ? '★ '+i.rating : '—'}</span></div>`).join('')}</div>` : '<div class="md-empty">No ranked titles yet. Set a personal rank in any title’s edit window.</div>'}</div>`;
   }
-  function insightsHtml() { return `<div class="md-subtabs">${xseg([['stats','Statistics'],['calendar','Activity calendar'],['rankings','Personal rankings']],MD.insightTab || 'stats','mdinsight')}</div>${(MD.insightTab || 'stats') === 'calendar' ? calendarHtml() : (MD.insightTab || 'stats') === 'rankings' ? rankingsHtml() : statsHtml()}`; }
+  function recapHtml() { if(!MD.recap){setTimeout(loadRecap,0);return '<div class="empty">Building yearly recap…</div>';} const r=MD.recap; return `<div class="md-tool-card"><div class="md-tool-head"><div><h2>${r.year} recap</h2><p>Your NEXUS activity for this year.</p></div></div><div class="md-stat-grid"><div class="md-stat-tile"><span>Activity events</span><b>${r.events||0}</b></div><div class="md-stat-tile"><span>Titles added</span><b>${r.added||0}</b></div><div class="md-stat-tile"><span>Completed</span><b>${r.completed||0}</b></div><div class="md-stat-tile"><span>Rewatches</span><b>${r.rewatches||0}</b></div><div class="md-stat-tile"><span>Time logged</span><b>${Math.floor((r.minutes||0)/60)}h ${(r.minutes||0)%60}m</b></div><div class="md-stat-tile"><span>Ratings given</span><b>${r.rated||0}</b></div></div><h3 class="md-subhead">Most active titles</h3>${(r.most_active_titles||[]).map(x=>`<div class="md-stat-line"><span>${esc(x.title)}</span><b>${x.events}</b></div>`).join('')||'<div class="md-empty">No activity recorded this year yet.</div>'}</div>`; }
+  function tiersHtml() { if(!MD.tiers){setTimeout(loadTiers,0);return '<div class="empty">Loading tiers…</div>';} const tiers=MD.tiers.tiers||{}; return `<div class="md-tool-card"><h2>Personal tier list</h2><p>Set a tier from a title’s edit window.</p>${['S','A','B','C','D','F'].map(t=>`<section class="md-section"><div class="md-section-head"><h3>${t} Tier</h3><span>${(tiers[t]||[]).length}</span></div>${(tiers[t]||[]).map(i=>`<div class="md-r">${poster(i,'sm')}<div class="md-rb"><b>${esc(i.title)}</b><span>${TL1[i.type]}</span><button class="btn sm" data-x="mdopen" data-id="${esc(i.id)}">Edit</button></div></div>`).join('')||'<div class="md-empty">No titles here yet.</div>'}</section>`).join('')}</div>`; }
+  function charactersHtml() { if(!MD.characters){setTimeout(loadCharacters,0);return '<div class="empty">Loading characters…</div>';} const rows=MD.characters; return `<div class="md-tool-card"><h2>Character database</h2><p>Characters you have manually associated with titles.</p><input class="md-q" id="md-char-q" placeholder="Filter characters…" oninput="this.parentElement.querySelectorAll('[data-char]').forEach(x=>x.hidden=!x.dataset.char.includes(this.value.toLowerCase()))"><div class="md-list">${rows.map(c=>`<div class="md-list-row" data-char="${esc((c.name+' '+c.title).toLowerCase())}"><div class="md-row-title"><div class="md-row-name"><b>${esc(c.name)}</b><span>${esc(c.title)} · ${TL1[c.type]}</span></div></div><button class="btn sm" data-x="mdopen" data-id="${esc(c.item_id)}">Open title</button></div>`).join('')||'<div class="md-empty">Add character names in a title’s edit window.</div>'}</div></div>`; }
+  function insightsHtml() { const tab=MD.insightTab||'stats'; const tabs=[['stats','Statistics'],['calendar','Activity'],['rankings','Rankings'],['recap','Yearly recap'],['tiers','Tier list'],['characters','Characters']]; return `<div class="md-subtabs">${xseg(tabs,tab,'mdinsight')}</div>${tab==='calendar'?calendarHtml():tab==='rankings'?rankingsHtml():tab==='recap'?recapHtml():tab==='tiers'?tiersHtml():tab==='characters'?charactersHtml():statsHtml()}`; }
   function discoverToolsHtml() {
     const pick = MD.random ? `<div class="md-random-result">${poster(MD.random,'sm')}<div><b>${esc(MD.random.title)}</b><span>${TL1[MD.random.type]} · ${esc(MD.random.status)}</span><button class="btn sm" data-x="mdopen" data-id="${esc(MD.random.id)}">Open title</button></div></div>` : '<div class="md-empty">Pick something from your active or paused list.</div>';
     const recs = MD.recsBusy ? '<div class="md-empty">Finding recommendations…</div>' : (MD.recs?.items || []).map((i,n)=>`<div class="md-r">${poster(i,'sm')}<div class="md-rb"><b>${esc(i.title)}</b><span>${TL1[i.type]} · ${i.year || 'Year unknown'}</span><p>${esc((i.description || '').slice(0,140))}</p><button class="btn pri sm" data-x="mdrecadd" data-i="${n}">Add to library</button></div></div>`).join('') || `<div class="md-empty">${esc(MD.recs?.note || 'No recommendations loaded yet.')}</div>`;
-    return `<div class="md-tool-grid"><div class="md-tool-card"><h2>Random picker</h2><p>Choose something you’re currently watching/reading or have paused.</p><div class="md-bar2"><select id="md-random-type" class="md-sel"><option value="all">Any type</option>${TYPES.map(t=>`<option value="${t}">${TL[t]}</option>`).join('')}</select><select id="md-random-group" class="md-sel"><option value="watching">Watching / Reading</option><option value="paused">Paused</option><option value="all">Anything</option></select><button class="btn pri" data-x="mdpick">Pick for me</button></div>${pick}</div><div class="md-tool-card"><div class="md-tool-head"><div><h2>Recommendations</h2><p>Based on your AniList-linked anime and manga.</p></div><button class="btn sm" data-x="mdrecs">Refresh</button></div>${recs}</div></div>`;
+    return `<div class="md-tool-grid"><div class="md-tool-card"><h2>Random picker</h2><p>Choose by status and optionally narrow it to a genre.</p><div class="md-bar2"><select id="md-random-type" class="md-sel"><option value="all">Any type</option>${TYPES.map(t=>`<option value="${t}">${TL[t]}</option>`).join('')}</select><select id="md-random-group" class="md-sel"><option value="watching">Watching / Reading</option><option value="paused">Paused</option><option value="all">Anything</option></select><select id="md-random-genre" class="md-sel"><option value="">Any genre</option>${(MD.stats?.top_genres||[]).map(g=>`<option>${esc(g.name)}</option>`).join('')}</select><button class="btn pri" data-x="mdpick">Pick for me</button></div>${pick}</div><div class="md-tool-card"><div class="md-tool-head"><div><h2>Recommendations</h2><p>Based on your AniList-linked anime and manga.</p></div><button class="btn sm" data-x="mdrecs">Refresh</button></div>${recs}</div></div>`;
   }
   function seasonalHtml() {
     if (!MD.seasonal && !MD.seasonBusy) setTimeout(loadSeasonal,0);
@@ -3007,7 +3019,11 @@ function hmHtml() {
     if (!MD.st) setTimeout(loadSt, 0);
     if (['custom','insights'].includes(MD.tab) && !MD.customLists) setTimeout(loadCustomLists,0);
     if (MD.tab === 'insights' && !MD.stats) setTimeout(loadStats,0);
+    if (MD.tab === 'discover' && !MD.stats) setTimeout(loadStats,0);
     if (MD.tab === 'insights' && MD.insightTab === 'rankings' && !MD.rankings) setTimeout(loadRankings,0);
+    if (MD.tab === 'insights' && MD.insightTab === 'recap' && !MD.recap) setTimeout(loadRecap,0);
+    if (MD.tab === 'insights' && MD.insightTab === 'tiers' && !MD.tiers) setTimeout(loadTiers,0);
+    if (MD.tab === 'insights' && MD.insightTab === 'characters' && !MD.characters) setTimeout(loadCharacters,0);
     if (MD.tab === 'library' && !MD.customLists) setTimeout(loadCustomLists,0);
     if (MD.tab === 'insights' && (MD.insightTab || 'stats') === 'calendar' && !MD.activity) setTimeout(loadActivity,0);
     if (MD.tab === 'discover' && MD.recs === null && !MD.recsBusy) setTimeout(loadRecs,0);
@@ -3021,7 +3037,7 @@ function hmHtml() {
   let qT = 0;
   Object.assign(X, {
     mdtab: t => { MD.edit = null; MD.manual = null; MD.tab = t.dataset.v; if (MD.tab === 'connections') loadSt(); if (MD.tab === 'custom') loadCustomLists(); if (MD.tab === 'insights') { loadStats(); if ((MD.insightTab || 'stats') === 'calendar') loadActivity(); } if (MD.tab === 'discover' && MD.recs === null) loadRecs(); if (MD.tab === 'seasonal') loadSeasonal(); bump(); },
-    mdinsight: t => { MD.insightTab = t.dataset.v; if (MD.insightTab === 'calendar') loadActivity(); if (MD.insightTab === 'stats') loadStats(); if (MD.insightTab === 'rankings') loadRankings(); bump(); },
+    mdinsight: t => { MD.insightTab = t.dataset.v; if (MD.insightTab === 'calendar') loadActivity(); if (MD.insightTab === 'stats') loadStats(); if (MD.insightTab === 'rankings') loadRankings(); if (MD.insightTab === 'recap') loadRecap(); if (MD.insightTab === 'tiers') loadTiers(); if (MD.insightTab === 'characters') loadCharacters(); bump(); },
     async mdapplyfilters() { MD.filters = { genre: val('mdf-genre'), year_from: val('mdf-from'), year_to: val('mdf-to'), rating_min: val('mdf-rating') }; await loadLib(); },
     async mdclearfilters() { MD.filters = { genre:'', year_from:'', year_to:'', rating_min:'' }; await loadLib(); },
     async mdlistcreate() { const name = await nxPrompt('Name your custom list:', '', 'Create custom list'); if (!name || !name.trim()) return; const r = await call('custom_list/create',{name}); if (r) { MD.customLists = null; await loadCustomLists(); MD.selectedList = r.list.id; await loadCustomItems(); } },
@@ -3033,13 +3049,19 @@ function hmHtml() {
     async mdlistremove(t) { const r=await call('custom_list/update',{id:MD.selectedList,item_id:t.dataset.id,remove:true}); if(r)await loadCustomItems(); },
     async mdmonth(t) { const d=new Date(MD.month+'-01T12:00:00'); d.setMonth(d.getMonth()+Number(t.dataset.step)); MD.month=d.toISOString().slice(0,7); await loadActivity(); },
     async mdrewatch(t) { const r=await call('rewatch',{id:t.dataset.id}); if(r){invalidateInsights();MD.edit=r.item.id;toast('Rewatch / reread recorded');await loadLib();} },
-    async mdpick() { const r=await getJ(API+`random?group=${encodeURIComponent(val('md-random-group'))}&type=${encodeURIComponent(val('md-random-type'))}`); MD.random=r.item; if(!MD.random)toast('No titles match that picker selection',true); bump(); },
+    async mdpick() { const r=await getJ(API+`random?group=${encodeURIComponent(val('md-random-group'))}&type=${encodeURIComponent(val('md-random-type'))}&genre=${encodeURIComponent(val('md-random-genre'))}`); MD.random=r.item; if(!MD.random)toast('No titles match that picker selection',true); bump(); },
+    async mdsimilar(t) { MD.similar=null; try{MD.similar=await getJ(API+'similar?id='+encodeURIComponent(t.dataset.id));}catch(e){toast('Could not load similar titles',true);} bump(); },
+    async mdfranchise(t) { const it=MD.lib?.items.find(x=>x.id===t.dataset.id); if(!it?.franchise)return toast('Add a franchise name first',true); try{MD.franchiseItems=await getJ(API+'watch_order?franchise='+encodeURIComponent(it.franchise));}catch(e){toast('Could not load franchise order',true);} bump(); },
     async mdrecs() { MD.recs=null; await loadRecs(); },
     async mdrecadd(t) { const it=MD.recs?.items?.[+t.dataset.i]; if(!it)return; const r=await call('add',{item:it}); if(r){invalidateInsights();toast(r.duplicate?'Already in library':'Added to library');loadLib();} },
     mdseason: t => { MD.season=t.value; },
     async mdseasonload() { MD.seasonYear=Number(val('md-season-year'))||new Date().getFullYear(); MD.seasonal=null; await loadSeasonal(); },
     async mdseasonadd(t) { const it=MD.seasonal?.items?.[+t.dataset.i]; if(!it)return; const r=await call('add',{item:it}); if(r){invalidateInsights();toast(r.duplicate?'Already in library':'Added to library');loadLib();} },
-    mdtype: t => { MD.type = t.dataset.v; MD.status = 'all'; loadLib(); },
+    mdtype: t => { MD.type = t.dataset.v; MD.status = 'all'; MD.selected=[]; loadLib(); },
+    mdselect: t => { MD.selected = t.checked ? [...new Set([...MD.selected,t.dataset.id])] : MD.selected.filter(x=>x!==t.dataset.id); bump(); },
+    mdselectall: () => { MD.selected=[...(MD.lib?.items||[]).map(i=>i.id)]; bump(); },
+    mdclearselect: () => { MD.selected=[]; bump(); },
+    async mdbulk() { const fields={}; const st=val('md-bulk-status'),tier=val('md-bulk-tier'),fav=val('md-bulk-fav'); if(st) fields.status=({Planning:'Plan to Watch',Paused:'On Hold',Completed:'Completed',Watching:'Watching',Dropped:'Dropped'})[st]; if(tier) fields.tier=tier; if(fav!=='') fields.favorite=fav==='true'; if(!MD.selected.length||!Object.keys(fields).length)return toast('Select titles and at least one change',true); const r=await call('bulk_update',{ids:MD.selected,fields}); if(r){MD.selected=[];invalidateInsights();toast(`${r.updated} titles updated`);await loadLib();} },
     async mdstar(t) {
       const it = MD.lib && MD.lib.items.find(x => x.id === t.dataset.id);
       if (!it) return;
@@ -3073,6 +3095,9 @@ function hmHtml() {
 
       const f = {
         status: val('mde-status'),
+        time_spent_minutes: val('mde-time'), tier: val('mde-tier'), franchise: val('mde-franchise'),
+        aliases: val('mde-aliases').split(/\r?\n/).map(x=>x.trim()).filter(Boolean),
+        characters: val('mde-characters').split(/\r?\n/).map(x=>x.trim()).filter(Boolean),
         rating: val('mde-rating'),
         rank: val('mde-rank'),
         notes: val('mde-notes'),

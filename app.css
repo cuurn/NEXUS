@@ -1106,3 +1106,36 @@ html[data-theme="ORBITAL"] .boot-box {
   html[data-theme="ORBITAL"] #main { padding: 20px 14px 32px; }
   html[data-theme="ORBITAL"] .page-h::after { display: none; }
 }
+
+/* ORBITAL treatment for dynamically-created dialogs and extension surfaces. */
+html[data-theme="ORBITAL"] .nx-dialog {
+  color: #dceaf2 !important;
+  background: linear-gradient(145deg,#122333,#09131d) !important;
+  border: 1px solid #31566b !important;
+  border-radius: 4px !important;
+  box-shadow: 0 24px 70px rgba(0,0,0,.68), 0 0 34px rgba(105,230,255,.07) !important;
+}
+html[data-theme="ORBITAL"] .nx-dialog h3 { color: #e4f2f8; font: 650 14px var(--mono); letter-spacing: 1px; text-transform: uppercase; }
+html[data-theme="ORBITAL"] .nx-dialog p { color: #91aabb; }
+html[data-theme="ORBITAL"] .nx-dialog-input {
+  color: #e4f2f8 !important; background: #08131d !important;
+  border: 1px solid #31566b !important; border-radius: 3px !important;
+}
+html[data-theme="ORBITAL"] .nx-dialog button {
+  border-radius: 3px !important; font: 650 10px var(--mono); letter-spacing: .7px; text-transform: uppercase;
+}
+html[data-theme="ORBITAL"] .nx-dialog-confirm {
+  color: #06121a !important; background: #69e6ff !important; border-color: #69e6ff !important;
+}
+html[data-theme="ORBITAL"] .nx-dialog-cancel {
+  color: #a9c1cf !important; background: #142333 !important; border-color: #31566b !important;
+}
+html[data-theme="ORBITAL"] .nx-ext-card,
+html[data-theme="ORBITAL"] .nx-ext-hero,
+html[data-theme="ORBITAL"] .nx-ext-toolbar {
+  border-radius: 4px !important; border-color: #244052 !important;
+  background-color: #0d1722;
+}
+html[data-theme="ORBITAL"] .nx-ext-card { box-shadow: inset 0 1px rgba(145,220,245,.035),0 8px 26px rgba(0,0,0,.2); }
+html[data-theme="ORBITAL"] .nx-ext-actions button,
+html[data-theme="ORBITAL"] .nx-ext-toolbar button { border-radius: 3px !important; }

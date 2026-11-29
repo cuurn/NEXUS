@@ -725,7 +725,25 @@ def bulk_update(ids, fields):
     results = []
     for iid in list(dict.fromkeys(_clip(x, 24) for x in ids))[:500]:
         try:
-            results.append(update_item(iid, clean))
+            it = next((x for x in lib()['items'] if x.get('id') == iid), None)
+            if not it:
+                continue
+            fields_for_item = dict(clean)
+            # Shared status labels are translated to the wording used by each media type.
+            requested = fields_for_item.get('status')
+            if requested:
+                if requested == 'Completed':
+                    fields_for_item['status'] = 'Watched' if it['type'] == 'movie' else 'Completed'
+                elif requested == 'Watching':
+                    fields_for_item['status'] = 'Reading' if it['type'] in ('manga', 'manhwa', 'manhua') else 'Watching'
+                elif requested == 'Planning':
+                    fields_for_item['status'] = 'Plan to Read' if it['type'] in ('manga', 'manhwa', 'manhua') else 'Plan to Watch'
+                elif requested == 'Paused' and 'On Hold' not in STATUS[it['type']]:
+                    fields_for_item.pop('status', None)
+                elif requested == 'Dropped' and 'Dropped' not in STATUS[it['type']]:
+                    fields_for_item.pop('status', None)
+            if fields_for_item:
+                results.append(update_item(iid, fields_for_item))
         except ValueError:
             continue
     return {'updated': len(results), 'items': results}

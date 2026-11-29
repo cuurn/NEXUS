@@ -7198,9 +7198,6 @@ WebAdopt(w, o) {
     oldCtx := DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr")
     try DllCall("SetThreadDpiHostingBehavior", "Int", 1)
     g := Gui("-Caption -DPIScale", WEBTITLE)
-    ; Keep the host as a normal Alt+Tab application window after Chrome is reparented.
-    WinSetExStyle("+0x40000 -0x80", g.Hwnd)       ; WS_EX_APPWINDOW, remove WS_EX_TOOLWINDOW
-    DllCall("SetWindowPos", "Ptr", g.Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x27) ; refresh extended styles
     g.BackColor := Clr.bg
     g.MarginX := 0, g.MarginY := 0
     g.OnEvent("Size", (*) => WebHostLayout())
@@ -7217,6 +7214,9 @@ WebAdopt(w, o) {
         NxLog("web hub: frame failed err=" err)
         return false
     }
+    ; Set the task-switcher styles after SetParent, which can reset extended styles.
+    WinSetExStyle("+0x40000 -0x80", g.Hwnd)       ; WS_EX_APPWINDOW, remove WS_EX_TOOLWINDOW
+    DllCall("SetWindowPos", "Ptr", g.Hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x27) ; apply extended styles
     if oldCtx
         DllCall("SetThreadDpiAwarenessContext", "Ptr", oldCtx, "Ptr")
     WebHost := g, WebCh := w, WebEdge4 := o

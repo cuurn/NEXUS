@@ -312,6 +312,7 @@ def clean_item(d, keep_id=False):
         'genres': [_clip(g, 40) for g in (d.get('genres') or [])][:8],
         'source': _clip(d.get('source') or 'manual', 20), 'url': _clip(d.get('url'), 600),
         'status': st, 'progress': {'cur': cur, 'total': total, 'unit': unit},
+        'favorite': bool(d.get('favorite', False)),
         'rating': round(rating, 1) if rating else None, 'notes': _clip(d.get('notes'), 5000),
         'added': _clip(d.get('added'), 25) or now_iso(), 'updated': _clip(d.get('updated'), 25) or now_iso(),
         'ids': ids, 'sync': d.get('sync') if (keep_id and isinstance(d.get('sync'), dict)) else {},
@@ -386,6 +387,8 @@ def update_item(iid, f):
             it['year'] = _year(f['year'])
         if 'genres' in f and isinstance(f['genres'], list):
             it['genres'] = [_clip(g, 40) for g in f['genres']][:8]
+        if 'favorite' in f:
+            it['favorite'] = bool(f['favorite'])
         if 'status' in f and f['status'] != it['status']:
             if f['status'] not in STATUS[it['type']]:
                 raise ValueError('"%s" is not a status for %s' % (f['status'], it['type']))
@@ -441,10 +444,15 @@ def remove_item(iid, delete_remote=False):
 def query(q='', typ='all', status='all', sort='recent'):
     items = list(lib()['items'])
     counts = {t: 0 for t in TYPES}
+    counts['favorites'] = 0
     for it in items:
         counts[it['type']] += 1
+        if it.get('favorite', False):
+            counts['favorites'] += 1
     q = (q or '').casefold().strip()
-    if typ and typ != 'all':
+    if typ == 'favorites':
+        items = [i for i in items if i.get('favorite', False)]
+    elif typ and typ != 'all':
         items = [i for i in items if i['type'] == typ]
     if status and status != 'all':
         items = [i for i in items if i['status'] == status]

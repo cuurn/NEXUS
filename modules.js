@@ -2753,10 +2753,10 @@ function hmHtml() {
   async function loadSt() { if (MD.stBusy) return; MD.stBusy = true; try { MD.st = await getJ(API + 'status'); } catch (e) { MD.st = MD.st || { error: true }; } MD.stBusy = false; bump(); }
   async function loadCustomLists() { if (MD.customListsBusy) return; MD.customListsBusy = true; try { MD.customLists = (await getJ(API + 'custom_lists')).lists || []; if (!MD.selectedList && MD.customLists.length) MD.selectedList = MD.customLists[0].id; } catch (e) { MD.customLists = MD.customLists || []; } MD.customListsBusy = false; if (MD.tab === 'custom') loadCustomItems(); bump(); }
   async function loadCustomItems() { if (!MD.selectedList) { MD.customItems = []; bump(); return; } try { const r = await getJ(API + 'custom_list?id=' + encodeURIComponent(MD.selectedList)); MD.customItems = r.items || []; } catch (e) { MD.customItems = []; } bump(); }
-  async function loadStats() { try { MD.stats = await getJ(API + 'stats'); } catch (e) { MD.stats = { error: true }; } bump(); }
-  async function loadActivity() { try { MD.activity = await getJ(API + 'activity?month=' + encodeURIComponent(MD.month)); } catch (e) { MD.activity = { days: {}, events: [] }; } bump(); }
-  async function loadRecs() { MD.recsBusy = true; bump(); try { MD.recs = await getJ(API + 'recommendations'); } catch (e) { MD.recs = { items: [], note: 'Recommendations could not be loaded. Check your connection.' }; } MD.recsBusy = false; bump(); }
-  async function loadSeasonal() { MD.seasonBusy = true; bump(); try { MD.seasonal = await getJ(API + `seasonal?year=${MD.seasonYear}&season=${MD.season}`); } catch (e) { MD.seasonal = { items: [], livechart_url: `https://www.livechart.me/${MD.season.toLowerCase()}-${MD.seasonYear}/tv`, error: true }; } MD.seasonBusy = false; bump(); }
+  async function loadStats() { if (MD.statsBusy) return; MD.statsBusy = true; try { MD.stats = await getJ(API + 'stats'); } catch (e) { MD.stats = { error: true }; } MD.statsBusy = false; bump(); }
+  async function loadActivity() { if (MD.activityBusy) return; MD.activityBusy = true; try { MD.activity = await getJ(API + 'activity?month=' + encodeURIComponent(MD.month)); } catch (e) { MD.activity = { month: MD.month, days: {}, events: [] }; } MD.activityBusy = false; bump(); }
+  async function loadRecs() { if (MD.recsBusy) return; MD.recsBusy = true; bump(); try { MD.recs = await getJ(API + 'recommendations'); } catch (e) { MD.recs = { items: [], note: 'Recommendations could not be loaded. Check your connection.' }; } MD.recsBusy = false; bump(); }
+  async function loadSeasonal() { if (MD.seasonBusy) return; MD.seasonBusy = true; bump(); try { MD.seasonal = await getJ(API + `seasonal?year=${MD.seasonYear}&season=${MD.season}`); } catch (e) { MD.seasonal = { items: [], livechart_url: `https://www.livechart.me/${MD.season.toLowerCase()}-${MD.seasonYear}/tv`, error: true }; } MD.seasonBusy = false; bump(); }
   async function watch(job, label, after) {
     MD.job = job; MD.jobNote = label; bump();
     for (let i = 0; i < 1800; i++) {
@@ -2825,6 +2825,7 @@ function hmHtml() {
 
   // ------------------------------------------------------------------ edit / manual modal
   function editModal() {
+    if (MD.manual) return '';
     const it = MD.lib && MD.lib.items.find(x => x.id === MD.edit);
     if (!it) return '';
     const p = it.progress || {}, ids = it.ids || {}, ex = it.extra || {};
@@ -2852,6 +2853,7 @@ function hmHtml() {
     </div></div>`;
   }
   function manualModal() {
+    if (MD.edit) return '';
     const m = MD.manual; if (!m) return '';
     return `<div class="md-bg"><div class="md-modal"><h2>Add manually</h2>
       <div class="md-form"><label>Type<select id="mdm-type" data-xc="mdmtype">${TYPES.map(t => `<option value="${t}"${m.type === t ? ' selected' : ''}>${TL1[t]}</option>`).join('')}</select></label>
@@ -2896,7 +2898,7 @@ function hmHtml() {
     return `<div class="md-stat-grid"><div class="md-stat-tile"><span>Total titles</span><b>${s.total}</b></div><div class="md-stat-tile"><span>Favorites</span><b>${s.favorites}</b></div><div class="md-stat-tile"><span>Average rating</span><b>${s.average_rating ?? '—'}</b></div><div class="md-stat-tile"><span>Rewatches / rereads</span><b>${s.rewatches}</b></div><div class="md-tool-card"><h3>Library breakdown</h3>${bars || '<div class="md-empty">Add titles to see your breakdown.</div>'}</div><div class="md-tool-card"><h3>Status breakdown</h3><div class="md-stat-pills">${status}</div></div><div class="md-tool-card"><h3>Top genres</h3>${genres || '<div class="md-empty">Genre data will appear as you add titles.</div>'}</div><div class="md-tool-card"><h3>Progress totals</h3><div class="md-stat-pills"><div class="md-stat-pill"><b>${s.progress?.episodes || 0}</b><span>Episodes</span></div><div class="md-stat-pill"><b>${s.progress?.chapters || 0}</b><span>Chapters</span></div></div></div></div>`;
   }
   function calendarHtml() {
-    if (!MD.activity) { setTimeout(loadActivity, 0); return '<div class="empty">Loading activity…</div>'; }
+    if (!MD.activity || MD.activity.month !== MD.month) { setTimeout(loadActivity, 0); return '<div class="empty">Loading activity…</div>'; }
     const [y,m] = MD.month.split('-').map(Number), first = new Date(y,m-1,1).getDay(), days = new Date(y,m,0).getDate(), counts = MD.activity.days || {};
     const cells = [...Array((first+6)%7).fill(0), ...Array.from({length:days},(_,i)=>i+1)];
     const grid = cells.map(d=>d ? `<div class="md-cal-day${counts[String(d).padStart(2,'0')] ? ' active' : ''}"><b>${d}</b>${counts[String(d).padStart(2,'0')] ? `<span>${counts[String(d).padStart(2,'0')]}</span>` : ''}</div>` : '<div class="md-cal-day blank"></div>').join('');
@@ -3013,7 +3015,7 @@ function hmHtml() {
   // ------------------------------------------------------------------ actions
   let qT = 0;
   Object.assign(X, {
-    mdtab: t => { MD.tab = t.dataset.v; if (MD.tab === 'connections') loadSt(); if (MD.tab === 'custom') loadCustomLists(); if (MD.tab === 'insights') { loadStats(); if ((MD.insightTab || 'stats') === 'calendar') loadActivity(); } if (MD.tab === 'discover' && MD.recs === null) loadRecs(); if (MD.tab === 'seasonal') loadSeasonal(); bump(); },
+    mdtab: t => { MD.edit = null; MD.manual = null; MD.tab = t.dataset.v; if (MD.tab === 'connections') loadSt(); if (MD.tab === 'custom') loadCustomLists(); if (MD.tab === 'insights') { loadStats(); if ((MD.insightTab || 'stats') === 'calendar') loadActivity(); } if (MD.tab === 'discover' && MD.recs === null) loadRecs(); if (MD.tab === 'seasonal') loadSeasonal(); bump(); },
     mdinsight: t => { MD.insightTab = t.dataset.v; if (MD.insightTab === 'calendar') loadActivity(); if (MD.insightTab === 'stats') loadStats(); bump(); },
     async mdapplyfilters() { MD.filters = { genre: val('mdf-genre'), year_from: val('mdf-from'), year_to: val('mdf-to'), rating_min: val('mdf-rating') }; await loadLib(); },
     async mdclearfilters() { MD.filters = { genre:'', year_from:'', year_to:'', rating_min:'' }; await loadLib(); },
@@ -3044,6 +3046,7 @@ function hmHtml() {
     mdsort: t => { MD.sort = t.value; loadLib(); },
 
     async mdopen(t) {
+      MD.manual = null;
       MD.edit = t.dataset.id;
       if (MD.tab === 'connections') MD.tab = 'library';
       if (!MD.lib || !MD.lib.items.some(x => x.id === MD.edit)) {
@@ -3107,7 +3110,7 @@ function hmHtml() {
       }
     },
 
-    mdmanual: () => { MD.manual = { type: 'movie' }; bump(); },
+    mdmanual: () => { MD.edit = null; MD.manual = { type: 'movie' }; bump(); },
     mdmtype: t => { MD.manual = { type: t.value, title: val('mdm-title') }; bump(); },
 
     async mdmsave() {

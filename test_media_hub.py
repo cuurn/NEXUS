@@ -165,6 +165,17 @@ class Library(Base):
         self.assertEqual(q(q='action'), ['alpha'])
         self.assertEqual(M.query()['counts']['movie'], 2)
 
+    def test_favorites_across_types_and_statuses(self):
+        anime = M.add_item({'type': 'anime', 'title': 'Fav anime', 'favorite': True})[0]
+        movie = M.add_item({'type': 'movie', 'title': 'Fav movie', 'favorite': True, 'status': 'Watched'})[0]
+        M.add_item({'type': 'manga', 'title': 'Not a favorite'})
+        fav = M.query(typ='favorites')
+        self.assertEqual({x['title'] for x in fav['items']}, {'Fav anime', 'Fav movie'})
+        self.assertEqual(fav['counts']['favorites'], 2)
+        self.assertEqual(M.query(typ='favorites', status='Watched')['items'][0]['id'], movie['id'])
+        M.update_item(anime['id'], {'favorite': False})
+        self.assertEqual([x['title'] for x in M.query(typ='favorites')['items']], ['Fav movie'])
+
     def test_backup_roundtrip(self):
         M.add_item({'type': 'movie', 'title': 'Keep me', 'rating': 8, 'notes': 'n'})
         data = json.loads(json.dumps(M.export_backup()))

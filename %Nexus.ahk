@@ -45,9 +45,10 @@ global Themes := Map(
     "VIOLET",  {cyan: "B26BFF", pink: "3DA5FF", bg: "08070F", panel: "100D1A", panel2: "181428", hover: "271F42", line: "241E38"},
     "MATRIX",  {cyan: "00FF66", pink: "B6FF00", bg: "030805", panel: "07110A", panel2: "0C1A10", hover: "15301D", line: "15281A"},
     "SOLAR",   {cyan: "FFB800", pink: "FF5E3A", bg: "0A0804", panel: "15110A", panel2: "1F190E", hover: "332816", line: "2E2614"},
-    "ARCTIC",  {cyan: "7FE7FF", pink: "FFFFFF", bg: "05090C", panel: "0B1218", panel2: "111C25", hover: "1B2D3B", line: "1A2833"}
+    "ARCTIC",  {cyan: "7FE7FF", pink: "FFFFFF", bg: "05090C", panel: "0B1218", panel2: "111C25", hover: "1B2D3B", line: "1A2833"},
+    "ORBITAL", {cyan: "69E6FF", pink: "FFB45B", bg: "070C13", panel: "0D1722", panel2: "142333", hover: "1C3548", line: "244052"}
 )
-global ThemeOrder := ["NEON", "CRIMSON", "VIOLET", "MATRIX", "SOLAR", "ARCTIC"]
+global ThemeOrder := ["NEON", "CRIMSON", "VIOLET", "MATRIX", "SOLAR", "ARCTIC", "ORBITAL"]
 
 global Clr := {text: "D8E4F0", dim: "5C6B80", ok: "00FF9C", off: "FF3B5C", warn: "FFB800"}
 

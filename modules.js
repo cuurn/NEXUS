@@ -2728,7 +2728,10 @@ function hmHtml() {
   const SRC = [['anilist', 'Anime'], ['manga', 'Manga & co'], ['tmdb', 'Movies & TV'], ['imdb', 'IMDb link']];
   const unitOf = t => AL.slice(1).includes(t) ? 'chapters' : t === 'music' ? 'tracks' : 'episodes';
   const MD = { v: 0, tab: 'library', lib: null, st: null, q: '', type: 'all', status: 'all', sort: 'recent', src: 'anilist', sq: '', res: null,
-    busy: false, err: '', edit: null, manual: null, job: null, jobNote: '', loading: false };
+    busy: false, err: '', edit: null, manual: null, job: null, jobNote: '', loading: false,
+    filters: { genre: '', year_from: '', year_to: '', rating_min: '' }, customLists: null, selectedList: '', customItems: [],
+    stats: null, activity: null, month: new Date().toISOString().slice(0, 7), random: null, recs: null, seasonal: null,
+    seasonYear: new Date().getFullYear(), season: ['WINTER','SPRING','SUMMER','FALL'][Math.floor(new Date().getMonth()/3)] };
 
   const bump = () => { MD.v++; refresh(); };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -2741,12 +2744,19 @@ function hmHtml() {
   async function loadLib() {
     MD.loading = true;
     try {
-      const u = `${API}library?q=${encodeURIComponent(MD.q)}&type=${MD.type}&status=${encodeURIComponent(MD.status)}&sort=${MD.sort}`;
+      const fp = new URLSearchParams({ q: MD.q, type: MD.type, status: MD.status, sort: MD.sort, ...MD.filters });
+      const u = `${API}library?${fp.toString()}`;
       MD.lib = await getJ(u);
     } catch (e) { MD.lib = MD.lib || { items: [], counts: {}, total: 0, error: 'Could not load your library' }; }
     MD.loading = false; bump();
   }
   async function loadSt() { if (MD.stBusy) return; MD.stBusy = true; try { MD.st = await getJ(API + 'status'); } catch (e) { MD.st = MD.st || { error: true }; } MD.stBusy = false; bump(); }
+  async function loadCustomLists() { if (MD.customListsBusy) return; MD.customListsBusy = true; try { MD.customLists = (await getJ(API + 'custom_lists')).lists || []; if (!MD.selectedList && MD.customLists.length) MD.selectedList = MD.customLists[0].id; } catch (e) { MD.customLists = MD.customLists || []; } MD.customListsBusy = false; if (MD.tab === 'custom') loadCustomItems(); bump(); }
+  async function loadCustomItems() { if (!MD.selectedList) { MD.customItems = []; bump(); return; } try { const r = await getJ(API + 'custom_list?id=' + encodeURIComponent(MD.selectedList)); MD.customItems = r.items || []; } catch (e) { MD.customItems = []; } bump(); }
+  async function loadStats() { try { MD.stats = await getJ(API + 'stats'); } catch (e) { MD.stats = { error: true }; } bump(); }
+  async function loadActivity() { try { MD.activity = await getJ(API + 'activity?month=' + encodeURIComponent(MD.month)); } catch (e) { MD.activity = { days: {}, events: [] }; } bump(); }
+  async function loadRecs() { MD.recsBusy = true; bump(); try { MD.recs = await getJ(API + 'recommendations'); } catch (e) { MD.recs = { items: [], note: 'Recommendations could not be loaded. Check your connection.' }; } MD.recsBusy = false; bump(); }
+  async function loadSeasonal() { MD.seasonBusy = true; bump(); try { MD.seasonal = await getJ(API + `seasonal?year=${MD.seasonYear}&season=${MD.season}`); } catch (e) { MD.seasonal = { items: [], livechart_url: `https://www.livechart.me/${MD.season.toLowerCase()}-${MD.seasonYear}/tv`, error: true }; } MD.seasonBusy = false; bump(); }
   async function watch(job, label, after) {
     MD.job = job; MD.jobNote = label; bump();
     for (let i = 0; i < 1800; i++) {
@@ -2802,8 +2812,9 @@ function hmHtml() {
     const typeStatuses = MD.type === 'all' || MD.type === 'favorites' ? GROUPS.map(g => g.label) : [...new Set(STAT[MD.type].map(statusLabel))];
     const bar = `<div class="md-bar2"><input class="md-q" data-xi="mdq" placeholder="Search titles, creators, notes, genres" value="${esc(MD.q)}">
       <select class="md-sel" data-xc="mdstatus"><option value="all">Any status</option>${typeStatuses.map(s => `<option value="${s}"${MD.status === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
-      <select class="md-sel" data-xc="mdsort">${[['recent', 'Recently added'], ['title', 'Title A-Z'], ['rating', 'My rating'], ['release', 'Release year']].map(([v, l]) => `<option value="${v}"${MD.sort === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
-      ${btn('Add manually', 'data-x="mdmanual"', 'pri sm')}</div><div class="md-chips">${chips}</div>`;
+      <select class="md-sel" data-xc="mdsort">${[['recent', 'Recently added'], ['title', 'Title A-Z'], ['rating', 'My rating'], ['release', 'Release year'], ['rank', 'Personal rank']].map(([v, l]) => `<option value="${v}"${MD.sort === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      ${btn('Add manually', 'data-x="mdmanual"', 'pri sm')}</div>
+      <details class="md-filter"><summary>Advanced filters</summary><div class="md-filter-grid"><input id="mdf-genre" class="md-q" placeholder="Genre contains…" value="${esc(MD.filters.genre)}"><input id="mdf-from" class="md-q" type="number" placeholder="Year from" value="${esc(MD.filters.year_from)}"><input id="mdf-to" class="md-q" type="number" placeholder="Year to" value="${esc(MD.filters.year_to)}"><input id="mdf-rating" class="md-q" type="number" min="0" max="10" step="0.5" placeholder="Minimum rating" value="${esc(MD.filters.rating_min)}"><button class="btn sm pri" data-x="mdapplyfilters">Apply filters</button><button class="btn sm" data-x="mdclearfilters">Clear</button></div></details><div class="md-chips">${chips}</div>`;
     if (L0.error) return bar + `<div class="card empty">${esc(L0.error)}</div>`;
     const total = MD.type === 'favorites' ? (c.favorites || 0) : (L0.total || 0);
     if (!L0.items.length) return bar + `<div class="card empty">${total ? 'Nothing matches that filter.' : MD.type === 'favorites' ? 'No favorites yet. Tap the star on any title to add it here.' : 'Your library is empty. Use <b>Discover</b> to search anime, manga, manhwa, manhua, movies and TV, or bring in your AniList lists and IMDb exports from <b>Connections</b>.'}</div>`;
@@ -2829,13 +2840,15 @@ function hmHtml() {
         <label>Status<select id="mde-status">${STAT[it.type].map(x => `<option value="${x}"${it.status === x ? ' selected' : ''}>${statusLabel(x)}</option>`).join('')}</select></label>
         ${p.unit ? `<label>Progress (${esc(p.unit)})<span class="row" style="gap:6px"><input id="mde-cur" type="number" min="0" value="${p.cur}"><span>of</span><input id="mde-total" type="number" min="0" value="${p.total || ''}" placeholder="?"></span></label>` : ''}
         <label>My rating (0-10)<input id="mde-rating" type="number" min="0" max="10" step="0.5" value="${it.rating ?? ''}" placeholder="not rated"></label>
+        <label>Personal rank<input id="mde-rank" type="number" min="1" max="9999" value="${it.rank ?? ''}" placeholder="not ranked"></label>
         <label class="wide">Notes<textarea id="mde-notes" rows="3">${esc(it.notes)}</textarea></label>
         <details class="wide"><summary>Details</summary><div class="md-form" style="margin-top:8px">
           <label>Title<input id="mde-title" value="${esc(it.title)}"></label><label>${it.type === 'movie' ? 'Director' : it.type === 'anime' ? 'Studio' : AL.includes(it.type) ? 'Author / artist' : 'Creator / artist'}<input id="mde-creator" value="${esc(it.creator)}"></label>
           <label>Year<input id="mde-year" type="number" value="${it.year ?? ''}"></label><label>Link<input id="mde-url" value="${esc(it.url)}"></label>
           <label class="wide">Description<textarea id="mde-desc" rows="4">${esc(it.description)}</textarea></label></div></details>
       </div>
-      <div class="md-acts"><button class="btn pri" data-x="mdsave">Save</button><button class="btn" data-x="mdclose">Cancel</button><span style="flex:1"></span><button class="btn" data-x="mdstar" data-id="${esc(it.id)}">${it.favorite ? '★ Favorited' : '☆ Add to Favorites'}</button><button class="btn danger" data-x="mdremove">Remove</button></div>
+      <div class="md-acts"><button class="btn pri" data-x="mdsave">Save</button><button class="btn" data-x="mdclose">Cancel</button><button class="btn" data-x="mdrewatch" data-id="${esc(it.id)}">↻ Rewatch / Reread (${it.rewatches || 0})</button><span style="flex:1"></span><button class="btn" data-x="mdstar" data-id="${esc(it.id)}">${it.favorite ? '★ Favorited' : '☆ Add to Favorites'}</button><button class="btn danger" data-x="mdremove">Remove</button></div>
+      ${MD.customLists && MD.customLists.length ? `<div class="md-list-assign"><select id="mde-list" class="md-sel">${MD.customLists.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="btn sm" data-x="mdlistadd" data-id="${esc(it.id)}">Add to custom list</button></div>` : ''}
     </div></div>`;
   }
   function manualModal() {
@@ -2863,6 +2876,47 @@ function hmHtml() {
     return bar + note + `<div class="md-res">${MD.res.map((r, i) => `<div class="md-r">${poster(r, 'sm')}<div class="md-rb"><b>${esc(r.title)}</b><span>${TL1[r.type]}${r.kind && r.kind !== r.type && r.kind !== 'manga' ? ' · ' + esc(r.kind.replace('_', ' ')) : ''} · ${sub(r) || '-'}${r.progress && r.progress.total ? ` · ${r.progress.total} ${unitOf(r.type)}` : ''}${r.extra && r.extra.tmdb_rating ? ` · TMDB ${r.extra.tmdb_rating}` : ''}</span>
       <p>${esc((r.genres || []).slice(0, 4).join(', '))}${r.genres && r.genres.length && r.description ? ' - ' : ''}${esc((r.description || '').slice(0, 170))}${(r.description || '').length > 170 ? '…' : ''}</p>
       <div class="row" style="gap:8px">${r.in_library ? `<button class="btn sm" data-x="mdopen" data-id="${esc(r.in_library)}">✓ In library (edit)</button>` : `<button class="btn pri sm" data-x="mdadd" data-i="${i}">Add to library</button>`}${r.url ? `<a class="btn sm" href="${esc(r.url)}" target="_blank" rel="noopener">Open</a>` : ''}${r.ids && r.ids.imdb ? `<a class="btn sm" href="https://www.imdb.com/title/${esc(r.ids.imdb)}/" target="_blank" rel="noopener">IMDb</a>` : ''}</div></div></div>`).join('')}</div>`;
+  }
+
+  // ------------------------------------------------------------------ custom lists / insights / discovery tools
+  function customHtml() {
+    if (!MD.customLists) { setTimeout(loadCustomLists, 0); return '<div class="empty">Loading custom lists…</div>'; }
+    const options = MD.customLists.map(x => `<option value="${esc(x.id)}"${MD.selectedList === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+    const items = MD.customItems || [];
+    return `<div class="md-tool-card"><div class="md-tool-head"><div><h2>Custom lists</h2><p>Build your own collections across anime, manga, movies and TV.</p></div><button class="btn pri" data-x="mdlistcreate">＋ New list</button></div>
+      ${MD.customLists.length ? `<div class="md-bar2"><select class="md-sel" data-xc="mdlistselect">${options}</select><button class="btn sm" data-x="mdlistrename">Rename</button><button class="btn sm danger" data-x="mdlistdelete">Delete list</button></div>
+      <div class="md-list-assign"><select id="md-list-add-item" class="md-sel"><option value="">Choose a library title…</option>${(MD.lib?.items || []).map(i => `<option value="${esc(i.id)}">${esc(i.title)} · ${TL1[i.type]}</option>`).join('')}</select><button class="btn sm pri" data-x="mdlistaddselected">Add title</button></div>
+      ${items.length ? `<div class="md-list">${items.map(i => `<div class="md-list-row"><div class="md-row-title" data-x="mdopen" data-id="${esc(i.id)}">${poster(i,'sm')}<div class="md-row-name"><b>${esc(i.title)}</b><span>${TL1[i.type]} · ${esc(i.status)}</span></div></div><span class="md-row-type">${i.rating ? '★ '+i.rating : '—'}</span><button class="btn sm" data-x="mdlistremove" data-id="${esc(i.id)}">Remove</button></div>`).join('')}</div>` : '<div class="md-empty">This list is empty. Add titles from the selector or from a title’s edit window.</div>'}` : '<div class="md-empty">No custom lists yet. Create one to start collecting titles.</div>'}</div>`;
+  }
+  function statsHtml() {
+    if (!MD.stats) { setTimeout(loadStats, 0); return '<div class="empty">Calculating your statistics…</div>'; }
+    const s = MD.stats, bars = Object.entries(s.by_type || {}).filter(([,n])=>n).map(([k,n])=>`<div class="md-stat-line"><span>${TL[k]}</span><b>${n}</b><i><em style="width:${s.total ? n*100/s.total : 0}%"></em></i></div>`).join('');
+    const status = Object.entries(s.by_status || {}).map(([k,n])=>`<div class="md-stat-pill"><b>${n}</b><span>${k}</span></div>`).join('');
+    const genres = (s.top_genres || []).map(g=>`<div class="md-stat-line"><span>${esc(g.name)}</span><b>${g.count}</b><i><em style="width:${s.top_genres[0]?.count ? g.count*100/s.top_genres[0].count : 0}%"></em></i></div>`).join('');
+    return `<div class="md-stat-grid"><div class="md-stat-tile"><span>Total titles</span><b>${s.total}</b></div><div class="md-stat-tile"><span>Favorites</span><b>${s.favorites}</b></div><div class="md-stat-tile"><span>Average rating</span><b>${s.average_rating ?? '—'}</b></div><div class="md-stat-tile"><span>Rewatches / rereads</span><b>${s.rewatches}</b></div><div class="md-tool-card"><h3>Library breakdown</h3>${bars || '<div class="md-empty">Add titles to see your breakdown.</div>'}</div><div class="md-tool-card"><h3>Status breakdown</h3><div class="md-stat-pills">${status}</div></div><div class="md-tool-card"><h3>Top genres</h3>${genres || '<div class="md-empty">Genre data will appear as you add titles.</div>'}</div><div class="md-tool-card"><h3>Progress totals</h3><div class="md-stat-pills"><div class="md-stat-pill"><b>${s.progress?.episodes || 0}</b><span>Episodes</span></div><div class="md-stat-pill"><b>${s.progress?.chapters || 0}</b><span>Chapters</span></div></div></div></div>`;
+  }
+  function calendarHtml() {
+    if (!MD.activity) { setTimeout(loadActivity, 0); return '<div class="empty">Loading activity…</div>'; }
+    const [y,m] = MD.month.split('-').map(Number), first = new Date(y,m-1,1).getDay(), days = new Date(y,m,0).getDate(), counts = MD.activity.days || {};
+    const cells = [...Array((first+6)%7).fill(0), ...Array.from({length:days},(_,i)=>i+1)];
+    const grid = cells.map(d=>d ? `<div class="md-cal-day${counts[String(d).padStart(2,'0')] ? ' active' : ''}"><b>${d}</b>${counts[String(d).padStart(2,'0')] ? `<span>${counts[String(d).padStart(2,'0')]}</span>` : ''}</div>` : '<div class="md-cal-day blank"></div>').join('');
+    const events = (MD.activity.events || []).slice(0,30).map(e=>`<div class="md-activity-row"><span>${esc(e.date || '')}</span><b>${esc(e.title || '')}</b><em>${esc(e.action || '')}${e.detail ? ' · '+esc(e.detail) : ''}</em></div>`).join('');
+    return `<div class="md-tool-card"><div class="md-tool-head"><div><h2>Activity calendar</h2><p>Your NEXUS media activity, based on changes made in this library.</p></div><div class="row"><button class="btn sm" data-x="mdmonth" data-step="-1">←</button><b>${esc(MD.month)}</b><button class="btn sm" data-x="mdmonth" data-step="1">→</button></div></div><div class="md-calendar"><div class="md-cal-dayname">Mon</div><div class="md-cal-dayname">Tue</div><div class="md-cal-dayname">Wed</div><div class="md-cal-dayname">Thu</div><div class="md-cal-dayname">Fri</div><div class="md-cal-dayname">Sat</div><div class="md-cal-dayname">Sun</div>${grid}</div><h3 class="md-subhead">Recent activity</h3>${events || '<div class="md-empty">No activity recorded this month.</div>'}</div>`;
+  }
+  function rankingsHtml() {
+    const items = [...(MD.lib?.items || [])].filter(i=>i.rank).sort((a,b)=>a.rank-b.rank);
+    return `<div class="md-tool-card"><div class="md-tool-head"><div><h2>Personal rankings</h2><p>Give titles a rank in their edit window. Lower numbers rank higher.</p></div><button class="btn sm" data-x="mdtab" data-v="library">Open library</button></div>${items.length ? `<div class="md-list">${items.map(i=>`<div class="md-list-row"><b>#${i.rank}</b><div class="md-row-title" data-x="mdopen" data-id="${esc(i.id)}">${poster(i,'sm')}<div class="md-row-name"><b>${esc(i.title)}</b><span>${TL1[i.type]}</span></div></div><span>${i.rating ? '★ '+i.rating : '—'}</span></div>`).join('')}</div>` : '<div class="md-empty">No ranked titles yet. Set a personal rank in any title’s edit window.</div>'}</div>`;
+  }
+  function insightsHtml() { return `<div class="md-subtabs">${xseg([['stats','Statistics'],['calendar','Activity calendar'],['rankings','Personal rankings']],MD.insightTab || 'stats','mdinsight')}</div>${(MD.insightTab || 'stats') === 'calendar' ? calendarHtml() : (MD.insightTab || 'stats') === 'rankings' ? rankingsHtml() : statsHtml()}`; }
+  function discoverToolsHtml() {
+    const pick = MD.random ? `<div class="md-random-result">${poster(MD.random,'sm')}<div><b>${esc(MD.random.title)}</b><span>${TL1[MD.random.type]} · ${esc(MD.random.status)}</span><button class="btn sm" data-x="mdopen" data-id="${esc(MD.random.id)}">Open title</button></div></div>` : '<div class="md-empty">Pick something from your active or paused list.</div>';
+    const recs = MD.recsBusy ? '<div class="md-empty">Finding recommendations…</div>' : (MD.recs?.items || []).map((i,n)=>`<div class="md-r">${poster(i,'sm')}<div class="md-rb"><b>${esc(i.title)}</b><span>${TL1[i.type]} · ${i.year || 'Year unknown'}</span><p>${esc((i.description || '').slice(0,140))}</p><button class="btn pri sm" data-x="mdrecadd" data-i="${n}">Add to library</button></div></div>`).join('') || `<div class="md-empty">${esc(MD.recs?.note || 'No recommendations loaded yet.')}</div>`;
+    return `<div class="md-tool-grid"><div class="md-tool-card"><h2>Random picker</h2><p>Choose something you’re currently watching/reading or have paused.</p><div class="md-bar2"><select id="md-random-type" class="md-sel"><option value="all">Any type</option>${TYPES.map(t=>`<option value="${t}">${TL[t]}</option>`).join('')}</select><select id="md-random-group" class="md-sel"><option value="watching">Watching / Reading</option><option value="paused">Paused</option><option value="all">Anything</option></select><button class="btn pri" data-x="mdpick">Pick for me</button></div>${pick}</div><div class="md-tool-card"><div class="md-tool-head"><div><h2>Recommendations</h2><p>Based on your AniList-linked anime and manga.</p></div><button class="btn sm" data-x="mdrecs">Refresh</button></div>${recs}</div></div>`;
+  }
+  function seasonalHtml() {
+    if (!MD.seasonal && !MD.seasonBusy) setTimeout(loadSeasonal,0);
+    const items = MD.seasonal?.items || [];
+    return `<div class="md-tool-card"><div class="md-tool-head"><div><h2>Seasonal anime</h2><p>TV anime by season, with LiveChart as your schedule reference.</p></div><a class="btn sm" href="${MD.seasonal?.livechart_url || `https://www.livechart.me/${MD.season.toLowerCase()}-${MD.seasonYear}/tv`}" target="_blank" rel="noopener">Open LiveChart ↗</a></div><div class="md-bar2"><select class="md-sel" data-xc="mdseason">${['WINTER','SPRING','SUMMER','FALL'].map(x=>`<option${MD.season===x?' selected':''}>${x}</option>`).join('')}</select><input id="md-season-year" class="md-q" type="number" value="${MD.seasonYear}" min="2000" max="2200"><button class="btn pri sm" data-x="mdseasonload">Load season</button></div>${MD.seasonBusy ? '<div class="md-empty">Loading seasonal anime…</div>' : items.length ? `<div class="md-res">${items.map((i,n)=>`<div class="md-r">${poster(i,'sm')}<div class="md-rb"><b>${esc(i.title)}</b><span>${i.year || MD.seasonYear} · ${esc((i.genres||[]).slice(0,4).join(', '))}</span><p>${esc((i.description||'').slice(0,160))}</p><button class="btn sm pri" data-x="mdseasonadd" data-i="${n}">Add to library</button></div></div>`).join('')}</div>` : '<div class="md-empty">No seasonal entries loaded. Open LiveChart to view the schedule.</div>'}</div>`;
   }
 
   // ------------------------------------------------------------------ connections tab
@@ -2946,16 +3000,38 @@ function hmHtml() {
   function mdHtml() {
     if (!MD.lib && !MD.loading) { MD.loading = true; setTimeout(loadLib, 0); }
     if (!MD.st) setTimeout(loadSt, 0);
-    const tabs = xseg([['library', 'Library'], ['discover', 'Discover'], ['connections', 'Connections']], MD.tab, 'mdtab');
-    const body = MD.tab === 'discover' ? discHtml() : MD.tab === 'connections' ? connHtml() : libHtml();
-    return head('Media Universe', 'Anime, manga, movies and TV in one library, synced where the services allow it.', tabs) + jobBanner() + body + (MD.tab === 'library' ? editModal() + manualModal() : editModal());
+    if (['custom','insights'].includes(MD.tab) && !MD.customLists) setTimeout(loadCustomLists,0);
+    if (MD.tab === 'insights' && !MD.stats) setTimeout(loadStats,0);
+    if (MD.tab === 'insights' && (MD.insightTab || 'stats') === 'calendar' && !MD.activity) setTimeout(loadActivity,0);
+    if (MD.tab === 'discover' && MD.recs === null && !MD.recsBusy) setTimeout(loadRecs,0);
+    const tabs = xseg([['library', 'Library'], ['custom', 'Custom lists'], ['insights', 'Insights'], ['discover', 'Discover'], ['seasonal', 'Seasonal'], ['connections', 'Connections']], MD.tab, 'mdtab');
+    const body = MD.tab === 'discover' ? discHtml() : MD.tab === 'connections' ? connHtml() : MD.tab === 'custom' ? customHtml() : MD.tab === 'insights' ? insightsHtml() : MD.tab === 'seasonal' ? seasonalHtml() : libHtml();
+    return head('Media Universe', 'Your anime, manga, movies and TV — organized, tracked and discovered.', tabs) + jobBanner() + body + editModal() + (MD.tab === 'library' ? manualModal() : '');
   }
 
   
   // ------------------------------------------------------------------ actions
   let qT = 0;
   Object.assign(X, {
-    mdtab: t => { MD.tab = t.dataset.v; if (MD.tab === 'connections') loadSt(); bump(); },
+    mdtab: t => { MD.tab = t.dataset.v; if (MD.tab === 'connections') loadSt(); if (MD.tab === 'custom') loadCustomLists(); if (MD.tab === 'insights') { loadStats(); if ((MD.insightTab || 'stats') === 'calendar') loadActivity(); } if (MD.tab === 'discover' && MD.recs === null) loadRecs(); if (MD.tab === 'seasonal') loadSeasonal(); bump(); },
+    mdinsight: t => { MD.insightTab = t.dataset.v; if (MD.insightTab === 'calendar') loadActivity(); if (MD.insightTab === 'stats') loadStats(); bump(); },
+    async mdapplyfilters() { MD.filters = { genre: val('mdf-genre'), year_from: val('mdf-from'), year_to: val('mdf-to'), rating_min: val('mdf-rating') }; await loadLib(); },
+    async mdclearfilters() { MD.filters = { genre:'', year_from:'', year_to:'', rating_min:'' }; await loadLib(); },
+    async mdlistcreate() { const name = await nxPrompt('Name your custom list:', '', 'Create custom list'); if (!name || !name.trim()) return; const r = await call('custom_list/create',{name}); if (r) { MD.customLists = null; await loadCustomLists(); MD.selectedList = r.list.id; await loadCustomItems(); } },
+    async mdlistselect(t) { MD.selectedList = t.value; await loadCustomItems(); },
+    async mdlistrename() { const row = (MD.customLists||[]).find(x=>x.id===MD.selectedList); if (!row) return; const name = await nxPrompt('New list name:',row.name,'Rename list'); if (!name || !name.trim()) return; const r=await call('custom_list/update',{id:row.id,name}); if(r){await loadCustomLists();} },
+    async mdlistdelete() { const row=(MD.customLists||[]).find(x=>x.id===MD.selectedList); if(!row || !await nxConfirm(`Delete custom list “${row.name}”? Titles in your library will not be deleted.`,'Delete list')) return; const r=await call('custom_list/update',{id:row.id,delete:true}); if(r){MD.selectedList='';MD.customLists=null;await loadCustomLists();} },
+    async mdlistadd(t) { const id=t.dataset.id, list=val('mde-list'); if(!id||!list)return; const r=await call('custom_list/update',{id:list,item_id:id}); if(r)toast('Added to custom list'); },
+    async mdlistaddselected() { const id=val('md-list-add-item'); if(!id || !MD.selectedList)return toast('Choose a title first',true); const r=await call('custom_list/update',{id:MD.selectedList,item_id:id}); if(r){toast('Added to list');await loadCustomItems();} },
+    async mdlistremove(t) { const r=await call('custom_list/update',{id:MD.selectedList,item_id:t.dataset.id,remove:true}); if(r)await loadCustomItems(); },
+    async mdmonth(t) { const d=new Date(MD.month+'-01T12:00:00'); d.setMonth(d.getMonth()+Number(t.dataset.step)); MD.month=d.toISOString().slice(0,7); await loadActivity(); },
+    async mdrewatch(t) { const r=await call('rewatch',{id:t.dataset.id}); if(r){MD.edit=r.item.id;toast('Rewatch / reread recorded');await loadLib();} },
+    async mdpick() { const r=await getJ(API+`random?group=${encodeURIComponent(val('md-random-group'))}&type=${encodeURIComponent(val('md-random-type'))}`); MD.random=r.item; if(!MD.random)toast('No titles match that picker selection',true); bump(); },
+    async mdrecs() { MD.recs=null; await loadRecs(); },
+    async mdrecadd(t) { const it=MD.recs?.items?.[+t.dataset.i]; if(!it)return; const r=await call('add',{item:it}); if(r){toast(r.duplicate?'Already in library':'Added to library');loadLib();} },
+    mdseason: t => { MD.season=t.value; },
+    async mdseasonload() { MD.seasonYear=Number(val('md-season-year'))||new Date().getFullYear(); MD.seasonal=null; await loadSeasonal(); },
+    async mdseasonadd(t) { const it=MD.seasonal?.items?.[+t.dataset.i]; if(!it)return; const r=await call('add',{item:it}); if(r){toast(r.duplicate?'Already in library':'Added to library');loadLib();} },
     mdtype: t => { MD.type = t.dataset.v; MD.status = 'all'; loadLib(); },
     async mdstar(t) {
       const it = MD.lib && MD.lib.items.find(x => x.id === t.dataset.id);
@@ -2989,6 +3065,7 @@ function hmHtml() {
       const f = {
         status: val('mde-status'),
         rating: val('mde-rating'),
+        rank: val('mde-rank'),
         notes: val('mde-notes'),
         title: val('mde-title'),
         creator: val('mde-creator'),
@@ -3245,6 +3322,11 @@ function hmHtml() {
   document.addEventListener('click', e => {
     if (e.target && e.target.classList && e.target.classList.contains('md-bg')) X.mdclose();
   });
+  document.addEventListener('click', e => {
+    const row = e.target.closest('.md-list-row[data-x="mdopen"]');
+    if (!row) return;
+    if (e.target.closest('button,a,select,input')) return;
+  });
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && (MD.edit || MD.manual)) X.mdclose();
@@ -3306,6 +3388,7 @@ function hmHtml() {
 .md-caps b{display:block}.md-caps span{opacity:.65;display:block;line-height:1.4}
 .md-steps{margin:10px 0;padding-left:20px;font-size:12.5px;line-height:1.7}.md-steps code{background:#242424;padding:1px 6px;border-radius:6px;user-select:all}
 .md-log{list-style:none;margin:0;padding:0;font-size:12.5px}.md-log li{margin-bottom:10px}.md-log div{opacity:.8}
+.md-tool-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin:0 0 16px;min-width:0}.md-tool-card h2{margin:0 0 5px;font-size:19px}.md-tool-card h3{margin:0 0 12px}.md-tool-card p{margin:0 0 12px;color:var(--dim);font-size:12.5px}.md-tool-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:15px}.md-tool-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}.md-empty{padding:22px;text-align:center;border:1px dashed var(--line);border-radius:10px;color:var(--dim);font-size:13px}.md-filter{margin:0 0 14px;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}.md-filter summary{cursor:pointer;font-size:12px;color:var(--dim);font-weight:700}.md-filter-grid{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.md-filter-grid .md-q{max-width:180px;min-width:120px}.md-list-assign{display:flex;gap:8px;align-items:center;margin:10px 0 14px}.md-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.md-stat-tile{padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.md-stat-tile span{display:block;color:var(--dim);font-size:12px}.md-stat-tile b{display:block;margin-top:5px;font:700 27px var(--mono);color:var(--accent)}.md-stat-line{display:grid;grid-template-columns:minmax(90px,1fr) 35px minmax(100px,2fr);gap:10px;align-items:center;margin:10px 0;font-size:12px}.md-stat-line i{height:6px;border-radius:10px;background:var(--line);overflow:hidden}.md-stat-line em{display:block;height:100%;background:var(--accent);border-radius:10px}.md-stat-pills{display:flex;gap:8px;flex-wrap:wrap}.md-stat-pill{min-width:90px;padding:10px;background:var(--panel2);border:1px solid var(--line);border-radius:9px}.md-stat-pill b{display:block;font:700 19px var(--mono)}.md-stat-pill span{font-size:11px;color:var(--dim)}.md-subtabs{margin-bottom:14px}.md-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.md-cal-day{min-height:62px;padding:8px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;display:flex;justify-content:space-between;align-items:flex-start;font-size:12px}.md-cal-day.active{background:color-mix(in srgb,var(--accent) 15%,var(--panel2));border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}.md-cal-day.active span{font:700 11px var(--mono);color:var(--accent)}.md-cal-day.blank{background:transparent;border-color:transparent}.md-cal-dayname{text-align:center;color:var(--dim);font:10px var(--mono);padding:4px}.md-subhead{margin:20px 0 10px}.md-activity-row{display:grid;grid-template-columns:90px minmax(130px,1fr) minmax(120px,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:12px}.md-activity-row span,.md-activity-row em{color:var(--dim);font-style:normal}.md-random-result{display:flex;gap:14px;align-items:center;padding:14px;background:var(--panel2);border:1px solid var(--line);border-radius:10px}.md-random-result>div{display:flex;flex-direction:column;gap:7px}.md-random-result span{font-size:12px;color:var(--dim)}.md-season{display:flex;gap:8px;flex-wrap:wrap}
 .md-sections{display:flex;flex-direction:column;gap:24px}.md-section{min-width:0}.md-section-head{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:0 2px 9px;border-bottom:1px solid var(--line)}.md-section-head h3{margin:0;font-size:17px;font-weight:800;letter-spacing:-.02em}.md-section-head span{font-size:12px;color:var(--dim);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:2px 8px}.md-list-head,.md-list-row{display:grid;grid-template-columns:minmax(220px,2.4fr) minmax(62px,.55fr) minmax(120px,1fr) minmax(74px,.65fr) 34px;gap:12px;align-items:center}.md-list-head{padding:7px 12px;color:var(--dim);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em}.md-list{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:color-mix(in srgb,var(--panel) 70%,transparent)}.md-list-row{position:relative;padding:9px 12px;min-height:84px;border-top:1px solid var(--line);cursor:pointer;transition:background .12s}.md-list-row:first-child{border-top:0}.md-list-row:hover{background:color-mix(in srgb,var(--accent) 7%,var(--panel))}.md-row-title{display:flex;align-items:center;gap:12px;min-width:0}.md-img.sm{width:46px;height:66px;object-fit:cover;border-radius:5px}.md-noimg.md-img.sm{display:flex;align-items:center;justify-content:center}.md-row-name{display:flex;flex-direction:column;gap:4px;min-width:0}.md-row-name b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.md-row-name span,.md-muted{font-size:11.5px;color:var(--dim)}.md-row-score{font-size:12px;font-weight:700}.md-score{color:var(--warn)}.md-row-progress{display:flex;flex-direction:column;gap:6px;font-size:12px}.md-progress-track{display:block;width:100%;height:4px;border-radius:9px;background:var(--line);overflow:hidden}.md-progress-track b{display:block;height:100%;background:var(--accent);border-radius:9px}.md-row-type{font-size:12px;color:var(--dim)}.md-star{width:30px;height:30px;border:1px solid var(--line);border-radius:50%;background:var(--panel2);color:var(--dim);font-size:19px;line-height:1;cursor:pointer;display:grid;place-items:center}.md-star:hover{border-color:var(--accent);color:var(--accent)}.md-star.on{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,transparent)}.md-row-sync{grid-column:1/-1;font-size:10px;margin-left:58px;margin-top:-5px}.md-chip.on{background:var(--accent);color:var(--bg)}.md-chip{background:var(--panel2);color:var(--text);border:1px solid var(--line)}.md-chip:hover{border-color:var(--accent)}
 @media(max-width:720px){.md-list-head{display:none}.md-list-row{grid-template-columns:minmax(0,1fr) 34px;gap:8px}.md-row-score,.md-row-progress,.md-row-type{display:none}.md-row-sync{grid-column:1/-1}}
 .bad{color:#f87171}.warn{color:#fbbf24}`;

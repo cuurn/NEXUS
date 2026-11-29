@@ -466,7 +466,7 @@ def query(q='', typ='all', status='all', sort='recent'):
         items.sort(key=lambda i: (i['year'] is None, -(i['year'] or 0), i['title'].casefold()))
     else:
         items.sort(key=lambda i: i['added'], reverse=True)
-    return {'items': items, 'counts': counts, 'total': sum(counts.values())}
+    return {'items': items, 'counts': counts, 'total': sum(counts[t] for t in TYPES)}
 
 
 # ================================================================== backup / restore

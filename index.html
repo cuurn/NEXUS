@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#07090F">
+<title>NEXUS // HUB</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2300F0FF%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23FF2BD6%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20x%3D%223%22%20y%3D%223%22%20width%3D%2258%22%20height%3D%2258%22%20rx%3D%2216%22%20fill%3D%22url%28%23g%29%22/%3E%3Cg%20stroke%3D%22%2307090F%22%20stroke-width%3D%223.5%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M32%2032%2018%2020M32%2032l14-12M32%2032v15%22/%3E%3C/g%3E%3Cg%20fill%3D%22%2307090F%22%3E%3Ccircle%20cx%3D%2218%22%20cy%3D%2220%22%20r%3D%225%22/%3E%3Ccircle%20cx%3D%2246%22%20cy%3D%2220%22%20r%3D%225%22/%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%2247%22%20r%3D%225%22/%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%2232%22%20r%3D%226.5%22/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css?b=29d">
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+      <div class="brand-t"><b>NEXUS</b><span>CONTROL HUB</span></div>
+      <span class="ver" id="ver">v2</span>
+    </div>
+    <nav id="nav"><i id="navInd"></i></nav>
+    <div class="me">
+      <div class="avatar" id="meAv">NX</div>
+      <div class="me-t"><b id="meName">NEXUS</b><span id="meRole">User</span></div>
+      <button class="icon-btn danger" data-cmd="quit" title="Quit NEXUS completely"><svg viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg></button>
+    </div>
+  </aside>
+  <section id="body">
+    <header id="top">
+      <button class="search" id="openPalette"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search pages and actions...</span><kbd>Ctrl K</kbd></button>
+      <div class="top-r">
+        <span class="live" id="liveDot"><i></i><b>LIVE</b></span>
+        <button class="pill" id="masterPill" data-cmd="toggle" data-name="master"></button>
+        <div class="sep"></div>
+        <div class="winbtns">
+          <button data-win="win_min" title="Minimize"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+          <button data-win="win_max" title="Maximize"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+          <button data-win="hub_hide" class="cls" title="Close (NEXUS keeps running)"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+        </div>
+      </div>
+    </header>
+    <main id="main"></main>
+  </section>
+</div>
+<div id="palette" class="hidden">
+  <div class="pal-box">
+    <div class="pal-in"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="palInput" placeholder="Type a page, action or setting..." autocomplete="off"><kbd>Esc</kbd></div>
+    <div id="palList"></div>
+  </div>
+</div>
+<div id="conn" class="hidden"><div class="conn-box"><div class="spin"></div><b>Connecting to NEXUS...</b><span id="connMsg">Waiting for the hub to answer</span></div></div>
+<div id="toasts"></div>
+<script src="app.js?b=33c"></script>
+<script src="modules.js?b=37c"></script>
+<script src="tools.js?b=32c"></script>
+<script src="extension-hub.js?b=1"></script>
+</body>
+</html>

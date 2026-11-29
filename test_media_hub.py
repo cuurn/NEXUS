@@ -187,6 +187,7 @@ class Library(Base):
         self.assertEqual(rep['added'], 1)
         self.assertEqual(M.import_backup(data)['added'], 0)       # importing twice does not duplicate
         self.assertEqual(len(M.query()['items']), 1)
+        self.assertTrue(M.query()['items'][0]['favorite'])
         with self.assertRaises(ValueError):
             M.import_backup({'nope': 1})
         M.add_item({'type': 'movie', 'title': 'Extra'})

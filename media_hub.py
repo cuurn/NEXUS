@@ -11,7 +11,7 @@ Files (all in the data folder):
   media_secrets.json   API keys and tokens, encrypted with Windows DPAPI (only this Windows user can read them)
   media_img/           cached covers
 """
-import base64, csv, hashlib, html, io, json, os, re, shutil, sys, threading, time
+import base64, csv, hashlib, html, io, json, os, random, re, shutil, sys, threading, time
 import urllib.error, urllib.parse, urllib.request, uuid
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -129,6 +129,8 @@ def lib():
             if not isinstance(d, dict) or not isinstance(d.get('items'), list):
                 d = {'v': 1, 'items': [], 'log': []}
             d.setdefault('log', [])
+            d.setdefault('custom_lists', [])
+            d.setdefault('activity', [])
             _LIB = d
         return _LIB
 
@@ -314,6 +316,8 @@ def clean_item(d, keep_id=False):
         'source': _clip(d.get('source') or 'manual', 20), 'url': _clip(d.get('url'), 600),
         'status': st, 'progress': {'cur': cur, 'total': total, 'unit': unit},
         'favorite': bool(d.get('favorite', False)),
+        'rewatches': int(_num(d.get('rewatches'), 0, 9999) or 0),
+        'rank': int(_num(d.get('rank'), 1, 9999) or 0) or None,
         'rating': round(rating, 1) if rating else None, 'notes': _clip(d.get('notes'), 5000),
         'added': _clip(d.get('added'), 25) or now_iso(), 'updated': _clip(d.get('updated'), 25) or now_iso(),
         'ids': ids, 'sync': d.get('sync') if (keep_id and isinstance(d.get('sync'), dict)) else {},
@@ -347,6 +351,18 @@ def _touch(it, sync_changed=False):
             s['dirty'] = True
 
 
+def _record_activity(action, it, detail=''):
+    """Append a compact, private activity event to the library file."""
+    entry = {'id': uuid.uuid4().hex[:12], 'at': now_iso(), 'date': now_iso()[:10],
+             'action': action, 'item_id': it.get('id'), 'title': it.get('title', ''),
+             'type': it.get('type', ''), 'detail': _clip(detail, 120)}
+    events = lib().setdefault('activity', [])
+    events.append(entry)
+    if len(events) > 5000:
+        del events[:-5000]
+    return entry
+
+
 def add_item(d, force=False):
     """-> (item, duplicate_of). Completes TMDB entries with director/IMDb ID when a key is set."""
     d = dict(d)
@@ -361,6 +377,7 @@ def add_item(d, force=False):
         if dup and not force:
             return dup, True
         lib()['items'].append(it)
+        _record_activity('added', it)
         save_lib()
     if it['type'] in AL_TYPES and it['ids'].get('anilist'):
         on_local_edit(it)
@@ -376,6 +393,9 @@ def update_item(iid, f):
         if not it:
             raise ValueError('That entry no longer exists')
         sync_changed = False
+        old_status, old_progress = it['status'], it['progress']['cur']
+        if 'rank' in f:
+            it['rank'] = int(_num(f['rank'], 1, 9999) or 0) or None
         if 'title' in f:
             t = _clip(f['title'], 300).strip()
             if not t:
@@ -418,6 +438,10 @@ def update_item(iid, f):
         if it['status'] in DONE and pr['unit'] and pr['total'] and pr['cur'] < pr['total']:
             pr['cur'] = pr['total']
         _touch(it, sync_changed)
+        if it['status'] != old_status:
+            _record_activity('status', it, '%s → %s' % (old_status, it['status']))
+        if it['progress']['cur'] != old_progress:
+            _record_activity('progress', it, '%s %s' % (it['progress']['cur'], it['progress']['unit']))
         save_lib()
     if sync_changed and it['type'] in AL_TYPES and it['ids'].get('anilist'):
         on_local_edit(it)
@@ -429,6 +453,7 @@ def remove_item(iid, delete_remote=False):
         it = next((x for x in lib()['items'] if x['id'] == iid), None)
         if not it:
             raise ValueError('That entry no longer exists')
+        _record_activity('removed', it)
         lib()['items'].remove(it)
         save_lib()
     msg = ''
@@ -442,7 +467,7 @@ def remove_item(iid, delete_remote=False):
     return msg
 
 
-def query(q='', typ='all', status='all', sort='recent'):
+def query(q='', typ='all', status='all', sort='recent', filters=None):
     # Keep old Spotify-era audio entries in the data file, but not in this UI or Favorites.
     items = [i for i in lib()['items'] if i.get('type') in VISIBLE_TYPES]
     counts = {t: 0 for t in VISIBLE_TYPES}
@@ -468,7 +493,30 @@ def query(q='', typ='all', status='all', sort='recent'):
         items = [i for i in items if i['status'] in accepted]
     if q:
         items = [i for i in items if q in ' '.join([i['title'], i['creator'], i['notes'], i['description'], ' '.join(i['genres'])]).casefold()]
-    if sort == 'title':
+    filters = filters or {}
+    genre = str(filters.get('genre') or '').casefold().strip()
+    if genre:
+        items = [i for i in items if any(genre in g.casefold() for g in i.get('genres', []))]
+    try:
+        year_from = int(filters.get('year_from') or 0)
+        year_to = int(filters.get('year_to') or 9999)
+    except (TypeError, ValueError):
+        year_from, year_to = 0, 9999
+    if year_from:
+        items = [i for i in items if i.get('year') and i['year'] >= year_from]
+    if year_to < 9999:
+        items = [i for i in items if i.get('year') and i['year'] <= year_to]
+    try:
+        rating_min = float(filters.get('rating_min') or 0)
+    except (TypeError, ValueError):
+        rating_min = 0
+    if rating_min:
+        items = [i for i in items if i.get('rating') is not None and i['rating'] >= rating_min]
+    if str(filters.get('favorites') or '').lower() in ('1', 'true', 'yes'):
+        items = [i for i in items if i.get('favorite')]
+    if sort == 'rank':
+        items.sort(key=lambda i: (i.get('rank') is None, i.get('rank') or 9999, i['title'].casefold()))
+    elif sort == 'title':
         items.sort(key=lambda i: i['title'].casefold())
     elif sort == 'rating':
         items.sort(key=lambda i: (i['rating'] is None, -(i['rating'] or 0), i['title'].casefold()))
@@ -479,10 +527,156 @@ def query(q='', typ='all', status='all', sort='recent'):
     return {'items': items, 'counts': counts, 'total': sum(counts[t] for t in VISIBLE_TYPES)}
 
 
+def custom_lists_get():
+    return lib().setdefault('custom_lists', [])
+
+
+def custom_list_create(name):
+    name = _clip(name, 60).strip()
+    if not name:
+        raise ValueError('Give the list a name')
+    with LOCK:
+        lists = custom_lists_get()
+        if any(x['name'].casefold() == name.casefold() for x in lists):
+            raise ValueError('A list with that name already exists')
+        row = {'id': uuid.uuid4().hex[:10], 'name': name, 'items': [], 'created': now_iso()}
+        lists.append(row)
+        save_lib()
+        return row
+
+
+def custom_list_update(list_id, name=None, item_id=None, remove=False, delete=False):
+    with LOCK:
+        lists = custom_lists_get()
+        row = next((x for x in lists if x.get('id') == list_id), None)
+        if not row:
+            raise ValueError('Custom list not found')
+        if delete:
+            lists.remove(row)
+            save_lib()
+            return {'deleted': True, 'id': list_id}
+        if name is not None:
+            name = _clip(name, 60).strip()
+            if not name:
+                raise ValueError('Give the list a name')
+            if any(x is not row and x['name'].casefold() == name.casefold() for x in lists):
+                raise ValueError('A list with that name already exists')
+            row['name'] = name
+        if item_id:
+            if not any(i.get('id') == item_id for i in lib()['items']):
+                raise ValueError('Library item not found')
+            ids = row.setdefault('items', [])
+            if remove:
+                row['items'] = [x for x in ids if x != item_id]
+            elif item_id not in ids:
+                ids.append(item_id)
+        save_lib()
+        return row
+
+
+def rewatch_item(iid):
+    with LOCK:
+        it = next((x for x in lib()['items'] if x['id'] == iid), None)
+        if not it:
+            raise ValueError('That entry no longer exists')
+        it['rewatches'] = int(it.get('rewatches') or 0) + 1
+        if it['type'] in ('anime', 'tv'):
+            it['status'] = 'Watching'
+        elif it['type'] in ('manga', 'manhwa', 'manhua'):
+            it['status'] = 'Reading'
+        if it.get('progress', {}).get('unit'):
+            it['progress']['cur'] = 0
+        _touch(it, it['type'] in AL_TYPES and bool(it.get('ids', {}).get('anilist')))
+        _record_activity('rewatch', it, 'Rewatch #%d' % it['rewatches'])
+        save_lib()
+    if it['type'] in AL_TYPES and it['ids'].get('anilist'):
+        on_local_edit(it)
+    return it
+
+
+def random_pick(group='all', typ='all'):
+    groups = {'watching': ('Watching', 'Reading'), 'paused': ('On Hold',),
+              'planning': ('Plan to Watch', 'Plan to Read'), 'completed': ('Completed', 'Watched')}
+    items = [i for i in lib()['items'] if i.get('type') in VISIBLE_TYPES]
+    if typ and typ not in ('all', 'favorites'):
+        items = [i for i in items if i['type'] == typ]
+    if typ == 'favorites':
+        items = [i for i in items if i.get('favorite')]
+    if group in groups:
+        items = [i for i in items if i['status'] in groups[group]]
+    return random.choice(items) if items else None
+
+
+def statistics():
+    items = [i for i in lib()['items'] if i.get('type') in VISIBLE_TYPES]
+    rated = [i['rating'] for i in items if i.get('rating') is not None]
+    genres = {}
+    for it in items:
+        for g in it.get('genres') or []:
+            genres[g] = genres.get(g, 0) + 1
+    status_counts = {g['label']: sum(1 for i in items if i['status'] in g['statuses']) for g in (
+        {'label': 'Completed', 'statuses': ('Completed', 'Watched')},
+        {'label': 'Watching', 'statuses': ('Watching', 'Reading')},
+        {'label': 'Planning', 'statuses': ('Plan to Watch', 'Plan to Read')},
+        {'label': 'Paused', 'statuses': ('On Hold',)}, {'label': 'Dropped', 'statuses': ('Dropped',)})}
+    return {'total': len(items), 'by_type': {t: sum(1 for i in items if i['type'] == t) for t in VISIBLE_TYPES},
+            'by_status': status_counts, 'favorites': sum(1 for i in items if i.get('favorite')),
+            'rated': len(rated), 'average_rating': round(sum(rated) / len(rated), 2) if rated else None,
+            'rewatches': sum(int(i.get('rewatches') or 0) for i in items),
+            'progress': {'episodes': sum(i['progress']['cur'] for i in items if i['progress']['unit'] == 'episodes'),
+                         'chapters': sum(i['progress']['cur'] for i in items if i['progress']['unit'] == 'chapters')},
+            'top_genres': sorted([{'name': k, 'count': v} for k, v in genres.items()], key=lambda x: (-x['count'], x['name']))[:10]}
+
+
+def activity_calendar(month=None):
+    month = month or time.strftime('%Y-%m')
+    events = [e for e in lib().setdefault('activity', []) if str(e.get('date', '')).startswith(month)]
+    counts = {}
+    for e in events:
+        day = e.get('date', '')[-2:]
+        if day.isdigit(): counts[day] = counts.get(day, 0) + 1
+    return {'month': month, 'days': counts, 'events': sorted(events, key=lambda e: e.get('at', ''), reverse=True)}
+
+
+def seasonal_anime(year=None, season=None):
+    year = int(year or time.localtime().tm_year)
+    if season not in ('WINTER', 'SPRING', 'SUMMER', 'FALL'):
+        m = time.localtime().tm_mon
+        season = 'WINTER' if m in (1, 2, 3) else 'SPRING' if m in (4, 5, 6) else 'SUMMER' if m in (7, 8, 9) else 'FALL'
+    q = 'query($season:MediaSeason,$year:Int){Page(page:1,perPage:50){media(type:ANIME,season:$season,seasonYear:$year,format_in:[TV,TV_SHORT],sort:POPULARITY_DESC){%s}}}' % _AL_ANIME
+    data = _al(q, {'season': season, 'year': year}, auth=False)
+    items = [_al_media_item(x) for x in ((data.get('Page') or {}).get('media') or [])]
+    return {'year': year, 'season': season, 'items': items,
+            'livechart_url': 'https://www.livechart.me/%s-%s/tv' % (season.lower(), year)}
+
+
+def recommendations():
+    items = [i for i in lib()['items'] if i.get('type') in AL_TYPES and i.get('ids', {}).get('anilist')]
+    if not items:
+        return {'items': [], 'note': 'Add or sync an anime or manga with AniList first.'}
+    owned = {str(i.get('ids', {}).get('anilist')) for i in lib()['items']}
+    seeds = sorted(items, key=lambda i: (not i.get('favorite'), -(i.get('rating') or 0)))[:4]
+    found = {}
+    for seed in seeds:
+        is_manga = seed['type'] != 'anime'
+        frag = _AL_MANGA if is_manga else _AL_ANIME
+        q = 'query($id:Int){Media(id:$id){recommendations(perPage:12,sort:RATING_DESC){nodes{mediaRecommendation{%s}}}}}' % frag
+        data = _al(q, {'id': int(seed['ids']['anilist'])}, auth=False)
+        recs = (((data.get('Media') or {}).get('recommendations') or {}).get('nodes') or [])
+        for node in recs:
+            media = node.get('mediaRecommendation') or {}
+            if not media.get('id') or str(media['id']) in owned:
+                continue
+            item = _al_media_item(media)
+            found[str(media['id'])] = item
+    return {'items': list(found.values())[:30], 'note': 'Based on recommendations for titles in your library.'}
+
+
 # ================================================================== backup / restore
 def export_backup():
-    return {'app': 'nexus-media', 'v': 1, 'exported': now_iso(),
-            'items': [dict(i, sync={}) for i in lib()['items']]}      # sync links are rebuilt on the next sync
+    return {'app': 'nexus-media', 'v': 2, 'exported': now_iso(),
+            'items': [dict(i, sync={}) for i in lib()['items']],
+            'custom_lists': lib().get('custom_lists', []), 'activity': lib().get('activity', [])}  # sync links are rebuilt on the next sync
 
 
 def import_backup(data, mode='merge'):
@@ -497,6 +691,8 @@ def import_backup(data, mode='merge'):
                 pass
         if mode == 'replace':
             lib()['items'] = []
+            lib()['custom_lists'] = list(data.get('custom_lists') or [])
+            lib()['activity'] = list(data.get('activity') or [])
         for d in data['items']:
             try:
                 new = clean_item(d, keep_id=True)
@@ -516,6 +712,12 @@ def import_backup(data, mode='merge'):
                 rep['updated'] += 1
             else:
                 rep['skipped'] += 1
+        if mode != 'replace':
+            known_lists = {x.get('id') for x in lib().setdefault('custom_lists', [])}
+            lib()['custom_lists'].extend(x for x in (data.get('custom_lists') or []) if x.get('id') not in known_lists)
+            known_events = {x.get('id') for x in lib().setdefault('activity', [])}
+            lib()['activity'].extend(x for x in (data.get('activity') or []) if x.get('id') not in known_events)
+            lib()['activity'] = lib()['activity'][-5000:]
         save_lib()
     return rep
 
@@ -1267,7 +1469,30 @@ def handle(method, p, q, body, json_out, send):
             if r == 'status':
                 return json_out(status())
             if r == 'library':
-                return json_out(query(g('q'), g('type', 'all'), g('status', 'all'), g('sort', 'recent')))
+                filters = {k: g(k) for k in ('genre', 'year_from', 'year_to', 'rating_min', 'favorites')}
+                return json_out(query(g('q'), g('type', 'all'), g('status', 'all'), g('sort', 'recent'), filters))
+            if r == 'stats':
+                return json_out(statistics())
+            if r == 'activity':
+                return json_out(activity_calendar(g('month')))
+            if r == 'custom_lists':
+                return json_out({'lists': custom_lists_get()})
+            if r == 'custom_list':
+                row = next((x for x in custom_lists_get() if x.get('id') == g('id')), None)
+                if not row: return json_out({'error': 'Custom list not found'}, 404)
+                ids = set(row.get('items') or [])
+                return json_out({'list': row, 'items': [i for i in query()['items'] if i['id'] in ids]})
+            if r == 'random':
+                it = random_pick(g('group', 'all'), g('type', 'all'))
+                return json_out({'item': it})
+            if r == 'recommendations':
+                return json_out(recommendations())
+            if r == 'seasonal':
+                return json_out(seasonal_anime(g('year'), g('season', '').upper()))
+            if r == 'rankings':
+                ranked = [i for i in query()['items'] if i.get('rank')]
+                ranked.sort(key=lambda i: (i['rank'], i['title'].casefold()))
+                return json_out({'items': ranked})
             if r == 'export':
                 return json_out(export_backup())
             if r == 'job':
@@ -1296,6 +1521,12 @@ def handle(method, p, q, body, json_out, send):
                 dup = find_dup(d)
                 d['in_library'] = dup['id'] if dup else None
             return json_out({'items': res})
+        if r == 'custom_list/create':
+            return json_out({'list': custom_list_create(body.get('name'))})
+        if r == 'custom_list/update':
+            return json_out({'list': custom_list_update(body.get('id'), body.get('name'), body.get('item_id'), bool(body.get('remove')), bool(body.get('delete')))})
+        if r == 'rewatch':
+            return json_out({'item': rewatch_item(body.get('id'))})
         if r == 'add':
             d = body.get('item') or {}
             it, dup = add_item(d, bool(body.get('force')))

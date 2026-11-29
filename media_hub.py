@@ -34,7 +34,8 @@ def _path(name):
 
 
 # ================================================================== model
-TYPES = ['anime', 'manga', 'manhwa', 'manhua', 'movie', 'tv', 'music', 'podcast', 'audiobook']
+TYPES = ['anime', 'manga', 'manhwa', 'manhua', 'movie', 'tv', 'music', 'podcast', 'audiobook']  # legacy audio types retained for backup compatibility
+VISIBLE_TYPES = ('anime', 'manga', 'manhwa', 'manhua', 'movie', 'tv')
 AL_TYPES = ('anime', 'manga', 'manhwa', 'manhua')      # the types that sync with AniList
 _WATCH = ['Plan to Watch', 'Watching', 'Completed', 'On Hold', 'Dropped']
 _LISTEN = ['Want to Listen', 'Listening', 'Finished']
@@ -442,8 +443,9 @@ def remove_item(iid, delete_remote=False):
 
 
 def query(q='', typ='all', status='all', sort='recent'):
-    items = list(lib()['items'])
-    counts = {t: 0 for t in TYPES}
+    # Keep old Spotify-era audio entries in the data file, but not in this UI or Favorites.
+    items = [i for i in lib()['items'] if i.get('type') in VISIBLE_TYPES]
+    counts = {t: 0 for t in VISIBLE_TYPES}
     counts['favorites'] = 0
     for it in items:
         counts[it['type']] += 1
@@ -455,7 +457,15 @@ def query(q='', typ='all', status='all', sort='recent'):
     elif typ and typ != 'all':
         items = [i for i in items if i['type'] == typ]
     if status and status != 'all':
-        items = [i for i in items if i['status'] == status]
+        grouped = {
+            'Completed': ('Completed', 'Watched'),
+            'Watching': ('Watching', 'Reading'),
+            'Planning': ('Plan to Watch', 'Plan to Read'),
+            'Paused': ('On Hold',),
+            'Dropped': ('Dropped',),
+        }
+        accepted = grouped.get(status, (status,))
+        items = [i for i in items if i['status'] in accepted]
     if q:
         items = [i for i in items if q in ' '.join([i['title'], i['creator'], i['notes'], i['description'], ' '.join(i['genres'])]).casefold()]
     if sort == 'title':
@@ -466,7 +476,7 @@ def query(q='', typ='all', status='all', sort='recent'):
         items.sort(key=lambda i: (i['year'] is None, -(i['year'] or 0), i['title'].casefold()))
     else:
         items.sort(key=lambda i: i['added'], reverse=True)
-    return {'items': items, 'counts': counts, 'total': sum(counts[t] for t in TYPES)}
+    return {'items': items, 'counts': counts, 'total': sum(counts[t] for t in VISIBLE_TYPES)}
 
 
 # ================================================================== backup / restore

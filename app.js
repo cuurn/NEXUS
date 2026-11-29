@@ -65,7 +65,7 @@ const NAV = [
   ['GAMING', [['overlay', 'Overlay', 'gauge'], ['wheel', 'Steering Wheel', 'wheel'], ['afk', 'Anti-AFK', 'afk'], ['sessions', 'Sessions', 'clock']]],
   ['WINDOWS', [['windows', 'Windows', 'win'], ['lock', 'Lock (Ghost)', 'lock']]],
   ['FILES', [['sorter', 'Auto-Sorter', 'folder'], ['renamer', 'Renamer', 'pen'], ['cleaner', 'Cleaner', 'trash']]],
-  ['SYSTEM', [['keybinds', 'Keybinds', 'key'], ['themes', 'Themes & Settings', 'palette']]],
+  ['SYSTEM', [['world', 'NEXUS World', 'gpu'], ['keybinds', 'Keybinds', 'key'], ['themes', 'Themes & Settings', 'palette']]],
 ];
 const PAGE_NAMES = {};
 NAV.forEach(g => g[1].forEach(p => PAGE_NAMES[p[0]] = p[1]));
@@ -142,6 +142,7 @@ function pushHist(s) {
 function setTheme(t) {
   if (!t) return;
   const r = document.documentElement.style;
+  document.documentElement.dataset.theme = String(t.name || '').toUpperCase();
   const map = { bg: 'bg', panel: 'panel', panel2: 'panel2', hover: 'hover', line: 'line', accent: 'accent', accent2: 'accent2', text: 'text', dim: 'dim', ok: 'ok', off: 'off', warn: 'warn' };
   for (const k in map) if (t[k]) r.setProperty('--' + map[k], '#' + t[k]);
   const meta = $('meta[name=theme-color]');
@@ -499,6 +500,46 @@ P.themes = {
         <div class="row mt">${doBtn('Reload NEXUS', 'reload', '', 'refresh')}</div>
         <p class="dim mono" style="margin:16px 0 0;font-size:12px">NEXUS v${esc(s.v)} · ${s.admin ? 'admin' : 'user'} · web hub on port ${location.port}</p></div></div>`;
   }
+};
+
+
+/* NEXUS WORLD: interactive 3D system map */
+let worldSelected='CORE', worldNodes=[], worldFrame=0, worldLoad=null, worldTheta=.72, worldPhi=1.12, worldRadius=13;
+function worldEngine(){if(window.THREE)return Promise.resolve(window.THREE);if(worldLoad)return worldLoad;worldLoad=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js';s.onload=()=>window.THREE?ok(window.THREE):no(Error('3D engine unavailable'));s.onerror=()=>no(Error('Could not load 3D engine. Check internet.'));document.head.appendChild(s);});return worldLoad;}
+function worldSelect(id){
+ worldSelected=id;const y=S?.sys||{},info={CORE:['NEXUS CORE','The central hub connecting your digital environment.','ONLINE'],CPU:[y.cpuName||'CPU','Processor · live utilization',(y.cpu??'—')+'%'],GPU:[y.gpuName||'GPU','Graphics processor · live utilization',(y.gpu??'—')+'%'],RAM:['SYSTEM MEMORY','Installed memory usage',(y.ram??'—')+'%'],STORAGE:['LOCAL STORAGE','Storage node · disk capacity integration can be added next.','CONNECTED'],NETWORK:['NETWORK','Connection and local services.','CONNECTED'],GAMES:['GAME SPACE','A home for installed games and game integrations.','READY'],MEDIA:['MEDIA SPACE','Your media and playback integrations.','READY']};
+ const v=info[id]||info.CORE,el=$('#worldDetail');if(el)el.innerHTML='<div class="world-detail-kicker">SELECTED NODE</div><h3>'+esc(v[0])+'</h3><p>'+esc(v[1])+'</p><div class="world-detail-value">'+esc(v[2])+'</div>';
+ document.querySelectorAll('[data-world-node]').forEach(b=>b.classList.toggle('on',b.dataset.worldNode===id));
+ worldNodes.forEach(n=>{if(n.mesh?.material?.emissiveIntensity!==undefined)n.mesh.material.emissiveIntensity=n.id===id?1.2:.35;});
+}
+function worldInit(canvas){
+ if(!canvas||canvas.dataset.ready)return;canvas.dataset.ready='1';
+ worldEngine().then(T=>{if(!canvas.isConnected)return;
+ const scene=new T.Scene();scene.background=new T.Color(0x080d14);scene.fog=new T.FogExp2(0x080d14,.034);
+ const camera=new T.PerspectiveCamera(48,1,.1,100),renderer=new T.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.8));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
+ scene.add(new T.AmbientLight(0x8ba9c6,1.25));const l=new T.PointLight(0x5de5ff,65,30);l.position.set(3,7,5);scene.add(l);const a=new T.PointLight(0xffb45b,35,25);a.position.set(-6,1,-4);scene.add(a);
+ const grid=new T.GridHelper(24,24,0x25445b,0x172b3b);grid.position.y=-2.25;scene.add(grid);
+ const stars=[];for(let i=0;i<220;i++)stars.push((Math.random()-.5)*35,(Math.random()-.5)*22,(Math.random()-.5)*35);const sg=new T.BufferGeometry();sg.setAttribute('position',new T.Float32BufferAttribute(stars,3));scene.add(new T.Points(sg,new T.PointsMaterial({color:0x9bdfff,size:.035,transparent:true,opacity:.65})));
+ const mat=(c,e=c)=>new T.MeshStandardMaterial({color:c,emissive:e,emissiveIntensity:.35,metalness:.6,roughness:.3}),core=new T.Group();scene.add(core);core.add(new T.Mesh(new T.BoxGeometry(2.4,3.8,1.55),mat(0x172534,0x16384a)));
+ const face=new T.Mesh(new T.BoxGeometry(2.15,3.5,.06),mat(0x0b1520,0x102c3b));face.position.z=.81;core.add(face);
+ const orb=new T.Mesh(new T.IcosahedronGeometry(.48,2),new T.MeshStandardMaterial({color:0x72eaff,emissive:0x1689b2,emissiveIntensity:1.6,metalness:.45,roughness:.2}));orb.position.set(0,.15,.9);core.add(orb);
+ const ring=new T.Mesh(new T.TorusGeometry(.68,.045,12,72),new T.MeshBasicMaterial({color:0x64eaff}));ring.position.copy(orb.position);core.add(ring);
+ const defs=[['CPU',[-4.1,1.4,0],new T.BoxGeometry(1.05,1.05,1.05),0x55dff2],['GPU',[4.1,.7,0],new T.BoxGeometry(1.9,.65,.9),0xffb45b],['RAM',[-3.1,-1.2,2.7],new T.BoxGeometry(.55,1.45,.35),0x70e8c1],['STORAGE',[3.25,-1.25,2.5],new T.BoxGeometry(1.1,.35,.85),0x83aaff],['NETWORK',[0,2.4,-3.6],new T.OctahedronGeometry(.72),0x6bbaff],['GAMES',[-4.5,-1.25,-2.8],new T.IcosahedronGeometry(.66,1),0xff8cae],['MEDIA',[4.5,1.9,-2.7],new T.DodecahedronGeometry(.62),0xc39aff]];
+ worldNodes=[{id:'CORE',mesh:core}];const lineMat=new T.LineBasicMaterial({color:0x3c809c,transparent:true,opacity:.55});
+ defs.forEach(([id,pos,geo,color])=>{const mesh=new T.Mesh(geo,mat(color));mesh.position.set(...pos);scene.add(mesh);scene.add(new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0,0,0),new T.Vector3(...pos)]),lineMat));worldNodes.push({id,mesh});});
+ const ray=new T.Raycaster(),resize=()=>{if(!canvas.isConnected)return;const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe(canvas);resize();
+ let drag=null;canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,moved:false};canvas.setPointerCapture(e.pointerId);});
+ canvas.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;worldTheta-=dx*.006;worldPhi=Math.max(.25,Math.min(2.7,worldPhi+dy*.006));drag.x=e.clientX;drag.y=e.clientY;});
+ canvas.addEventListener('pointerup',e=>{if(!drag)return;const moved=drag.moved;drag=null;if(moved)return;const r=canvas.getBoundingClientRect(),p=new T.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(p,camera);const hits=ray.intersectObjects(worldNodes.map(n=>n.mesh),true);if(hits.length){let o=hits[0].object;while(o.parent&&!worldNodes.some(n=>n.mesh===o))o=o.parent;const n=worldNodes.find(n=>n.mesh===o);if(n)worldSelect(n.id);}});
+ canvas.addEventListener('wheel',e=>{worldRadius=Math.max(8,Math.min(22,worldRadius+e.deltaY*.012));e.preventDefault();},{passive:false});
+ const animate=()=>{if(!canvas.isConnected){cancelAnimationFrame(worldFrame);renderer.dispose();return;}worldFrame=requestAnimationFrame(animate);const t=performance.now()*.00035;core.rotation.y=t*.45;orb.rotation.y=-t;ring.rotation.z=t*.5;defs.forEach(([id],i)=>{worldNodes.find(x=>x.id===id).mesh.rotation.y=t*(i%2?-.4:.55);});const r=worldRadius;camera.position.set(Math.sin(worldTheta)*r,Math.cos(worldPhi)*r*.72,Math.cos(worldTheta)*r);camera.lookAt(0,0,0);renderer.render(scene,camera);};worldSelect(worldSelected);animate();
+ }).catch(err=>{const e=canvas.parentElement.querySelector('.world-load-error');if(e)e.textContent=err.message;});
+}
+P.world={
+ key:s=>JSON.stringify([s.sys?.cpuName,s.sys?.gpuName]),
+ html(s){const y=s.sys||{},metric=(n,v)=>'<div class="world-metric"><span>'+n+'</span><b id="worldMetric'+n+'">'+esc(v??'—')+(n==='FPS'?'':'%')+'</b></div>';
+ return head('NEXUS World','A live 3D map of your PC and the systems connected to it.')+'<div class="world-layout"><div class="world-viewport"><div class="world-viewport-top"><span>LOCAL SYSTEM / LIVE MODEL</span><span class="world-live"><i></i> ONLINE</span></div><canvas id="worldCanvas"></canvas><div class="world-load-error">Initializing 3D environment…</div><div class="world-hint">DRAG TO ORBIT · SCROLL TO ZOOM · SELECT A NODE</div></div><div class="world-side"><div class="card world-detail" id="worldDetail"><div class="world-detail-kicker">SELECTED NODE</div><h3>NEXUS CORE</h3><p>The central hub connecting your digital environment.</p><div class="world-detail-value">ONLINE</div></div><div class="card"><div class="card-h"><h3>System telemetry</h3><span class="badge acc">LIVE</span></div><div class="world-metrics">'+metric('CPU',y.cpu)+metric('GPU',y.gpu)+metric('RAM',y.ram)+metric('FPS',y.fps)+'</div></div><div class="card world-node-list"><div class="card-h"><h3>World nodes</h3></div>'+['CORE','CPU','GPU','RAM','STORAGE','NETWORK','GAMES','MEDIA'].map(id=>'<button data-world-node="'+id+'" class="world-node-btn'+(worldSelected===id?' on':'')+'"><i></i>'+id+'</button>').join('')+'</div></div></div>';},
+ tick(s){const c=$('#worldCanvas');if(c)worldInit(c);const y=s.sys||{};[['CPU',y.cpu],['GPU',y.gpu],['RAM',y.ram],['FPS',y.fps]].forEach(([k,v])=>{const e=$('#worldMetric'+k);if(e)e.textContent=(v??'—')+(k==='FPS'?'':'%');});document.querySelectorAll('[data-world-node]').forEach(b=>{if(!b.dataset.bound){b.dataset.bound='1';b.addEventListener('click',()=>worldSelect(b.dataset.worldNode));}});}
 };
 
 /* ---------- gallery ---------- */

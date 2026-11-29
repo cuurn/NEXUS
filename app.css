@@ -1076,9 +1076,6 @@ html[data-theme="ORBITAL"] .btn.pri {
 html[data-theme="ORBITAL"] .stat,
 html[data-theme="ORBITAL"] .set,
 html[data-theme="ORBITAL"] .list-i,
-html[data-theme="ORBITAL"] .world-metric {
-  border-radius: 3px;
-}
 html[data-theme="ORBITAL"] .stat .val { font-family: var(--mono); }
 html[data-theme="ORBITAL"] .theme .prev { border-bottom: 1px solid #244052; }
 html[data-theme="ORBITAL"] .theme.cur { border-color: #69e6ff; box-shadow: 0 0 0 1px rgba(105,230,255,.15), 0 0 26px rgba(105,230,255,.08); }

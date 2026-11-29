@@ -7853,10 +7853,10 @@ OverlayDraw() {
     ; compact card, big text
     S := GxScale, W := Round(OvW * S), H := Round(OvH * S)
     c := GxBegin(W, H), G := c.G
-    pad := 13 * S, acc := Clr.cyan
+    pad := 13 * S, acc := Clr.cyan, rad := ThemeName = "ORBITAL" ? 4 * S : 14 * S
     ; card
-    GxRRectGrad(G, 0.5, 0.5, W - 1, H - 1, 14 * S, GxC(Clr.panel, 246), GxC(Clr.bg, 246), true)
-    GxRRect(G, 0.5, 0.5, W - 1, H - 1, 14 * S, 0, GxC(acc, 70), 1)
+    GxRRectGrad(G, 0.5, 0.5, W - 1, H - 1, rad, GxC(Clr.panel, 246), GxC(Clr.bg, 246), true)
+    GxRRect(G, 0.5, 0.5, W - 1, H - 1, rad, 0, GxC(acc, 70), 1)
     GxLine(G, GxC(acc, 150), 18 * S, 1, W * 0.45, 1, 1.2)
     ; header: live dot + app, clock
     GxCircle(G, pad + 4 * S, 18 * S, 6 * S, GxC(Clr.ok, 40))
@@ -7872,8 +7872,8 @@ OverlayDraw() {
     GxText(G, OvCtl["avg"].Text, pad + fw + 1 * S, 57 * S, 80 * S, 20 * S, 13 * S, GxC(Clr.dim), "Consolas", 1)
     ; ping pill
     pc := OvCtl["ping"].Color != "" ? OvCtl["ping"].Color : Clr.ok
-    pw := 86 * S, px := W - pad - pw, py := 32 * S
-    GxRRect(G, px, py, pw, 48 * S, 11 * S, GxC(Clr.panel2, 230), GxC(pc, 70), 1)
+    pw := 86 * S, px := W - pad - pw, py := 32 * S, pillRad := ThemeName = "ORBITAL" ? 4 * S : 11 * S
+    GxRRect(G, px, py, pw, 48 * S, pillRad, GxC(Clr.panel2, 230), GxC(pc, 70), 1)
     GxText(G, OvCtl["ping"].Text, px + 7 * S, py + 4 * S, 48 * S, 40 * S, 25 * S, GxC(pc), "Segoe UI Variable Display", 1)
     GxText(G, "ms", px + 55 * S, py + 7 * S, 30 * S, 18 * S, 12 * S, GxC(Clr.dim), "Consolas", 1)
     GxText(G, OvCtl["pingSrc"].Text, px + 55 * S, py + 24 * S, 30 * S, 18 * S, 12 * S, GxC(pc, 210), "Consolas", 1)
@@ -7941,10 +7941,10 @@ global ToastWin := "", ToastAnim := ""
 ToastDraw(title, msg, accent) {
     S := GxScale, W := Round(360 * S), H := Round(74 * S)
     c := GxBegin(W + 20, H + 20), G := c.G           ; 10px margin for the glow
-    x := 10, y := 10
-    GxGlow(G, x, y, W, H, 14 * S, accent, 0.9)
-    GxRRectGrad(G, x, y, W, H, 14 * S, GxC(Clr.panel, 250), GxC(Clr.bg, 250), true)
-    GxRRect(G, x + 0.5, y + 0.5, W - 1, H - 1, 14 * S, 0, GxC(accent, 90), 1)
+    x := 10, y := 10, rad := ThemeName = "ORBITAL" ? 4 * S : 14 * S
+    GxGlow(G, x, y, W, H, rad, accent, 0.9)
+    GxRRectGrad(G, x, y, W, H, rad, GxC(Clr.panel, 250), GxC(Clr.bg, 250), true)
+    GxRRect(G, x + 0.5, y + 0.5, W - 1, H - 1, rad, 0, GxC(accent, 90), 1)
     ; icon bubble
     cx := x + 34 * S, cy := y + H / 2
     GxCircle(G, cx, cy, 17 * S, GxC(accent, 34))
@@ -7981,7 +7981,7 @@ ToastShowAnim() {
 ; ==== BOOT SCREEN (drawn, animated) ===========================================
 
 BootScreen() {
-    S := GxScale, W := Round(560 * S), H := Round(330 * S), M := 24
+    S := GxScale, W := Round(560 * S), H := Round(330 * S), M := 24, rad := ThemeName = "ORBITAL" ? 5 * S : 20 * S
     nKeys := 0
     for a in Actions
         nKeys += (a.on && a.key != "")
@@ -8002,13 +8002,13 @@ BootScreen() {
         fade := el < 220 ? el / 220 : el > total + 160 ? Max(0, 1 - (el - total - 160) / 260) : 1
         c := GxBegin(W + M * 2, H + M * 2), G := c.G
         cx := M, cy := M
-        GxGlow(G, cx, cy, W, H, 20 * S, Clr.cyan, 1.2)
-        GxRRectGrad(G, cx, cy, W, H, 20 * S, GxC(Clr.panel, 252), GxC(Clr.bg, 252), true)
-        GxRRect(G, cx + 0.5, cy + 0.5, W - 1, H - 1, 20 * S, 0, GxC(Clr.cyan, 80), 1)
+        GxGlow(G, cx, cy, W, H, rad, Clr.cyan, 1.2)
+        GxRRectGrad(G, cx, cy, W, H, rad, GxC(Clr.panel, 252), GxC(Clr.bg, 252), true)
+        GxRRect(G, cx + 0.5, cy + 0.5, W - 1, H - 1, rad, 0, GxC(Clr.cyan, 80), 1)
         GxLine(G, GxC(Clr.cyan, 170), cx + 30 * S, cy + 1, cx + W * 0.42, cy + 1, 1.3)
         ; logo + title
         lx := cx + 34 * S, ly := cy + 34 * S, ls := 54 * S
-        GxRRectGrad(G, lx, ly, ls, ls, 14 * S, GxC(Clr.cyan), GxC(Clr.pink), false)
+        GxRRectGrad(G, lx, ly, ls, ls, (ThemeName = "ORBITAL" ? 5 : 14) * S, GxC(Clr.cyan), GxC(Clr.pink), false)
         GxText(G, Chr(0xE945), lx, ly, ls, ls, 22 * S, GxC(Clr.bg), GxIconFont, 0, 1, 1)
         word := SubStr("NEXUS", 1, Min(5, Floor(el / 55) + 1))
         GxText(G, word, lx + ls + 16 * S, ly - 6 * S, 300 * S, 40 * S, 25 * S, GxC(Clr.text), "Segoe UI Variable Display", 1)
@@ -8094,10 +8094,10 @@ SnipBarDraw() {
     if !s || !s.bar
         return
     sc := GxScale, L := SnipBarItems(), W := L.w, H := L.h, M := Round(12 * sc)
-    c := GxBegin(W + M * 2, H + M * 2), G := c.G
-    GxGlow(G, M, M, W, H, 16 * sc, Clr.cyan, 0.8)
-    GxRRectGrad(G, M, M, W, H, 16 * sc, GxC(Clr.panel, 250), GxC(Clr.bg, 250), true)
-    GxRRect(G, M + 0.5, M + 0.5, W - 1, H - 1, 16 * sc, 0, GxC(Clr.cyan, 80), 1)
+    c := GxBegin(W + M * 2, H + M * 2), G := c.G, rad := ThemeName = "ORBITAL" ? 4 * sc : 16 * sc, btnRad := ThemeName = "ORBITAL" ? 3 * sc : 10 * sc
+    GxGlow(G, M, M, W, H, rad, Clr.cyan, 0.8)
+    GxRRectGrad(G, M, M, W, H, rad, GxC(Clr.panel, 250), GxC(Clr.bg, 250), true)
+    GxRRect(G, M + 0.5, M + 0.5, W - 1, H - 1, rad, 0, GxC(Clr.cyan, 80), 1)
     by := M + (H - 36 * sc) / 2, bh := 36 * sc, cy := M + H / 2
     prevK := ""
     for i, b in L.items {
@@ -8110,9 +8110,9 @@ SnipBarDraw() {
             case "tool":
                 on := s.tool = b.v
                 if on
-                    GxRRect(G, bx, by, b.w, bh, 10 * sc, GxC(Clr.cyan, 40), GxC(Clr.cyan, 150), 1)
+                    GxRRect(G, bx, by, b.w, bh, btnRad, GxC(Clr.cyan, 40), GxC(Clr.cyan, 150), 1)
                 else if hov
-                    GxRRect(G, bx, by, b.w, bh, 10 * sc, GxC(Clr.panel2))
+                    GxRRect(G, bx, by, b.w, bh, btnRad, GxC(Clr.panel2))
                 col := on ? (b.v = "select" || b.v = "eraser" ? Clr.cyan : s.color) : hov ? Clr.text : Clr.dim
                 if on && col = "000000"
                     col := Clr.text
@@ -8129,12 +8129,12 @@ SnipBarDraw() {
                 GxCircle(G, bx + b.w / 2, cy, (1.5 + b.v * 0.55) * sc, GxC(on ? Clr.cyan : hov ? Clr.text : Clr.dim))
             case "act":
                 if b.v = "copy" {
-                    GxRRect(G, bx, by, b.w, bh, 10 * sc, GxC(Clr.cyan, hov ? 255 : 230))
+                    GxRRect(G, bx, by, b.w, bh, btnRad, GxC(Clr.cyan, hov ? 255 : 230))
                     GxText(G, b.g, bx + 10 * sc, by, 20 * sc, bh, 10.5 * sc, GxC(Clr.bg), GxIconFont, 0, 0, 1)
                     GxText(G, "Copy", bx + 32 * sc, by, b.w - 36 * sc, bh, 9.5 * sc, GxC(Clr.bg), "Segoe UI Variable Display", 1, 0, 1)
                 } else {
                     if hov
-                        GxRRect(G, bx, by, b.w, bh, 10 * sc, b.v = "close" ? GxC(Clr.off, 46) : GxC(Clr.panel2))
+                        GxRRect(G, bx, by, b.w, bh, btnRad, b.v = "close" ? GxC(Clr.off, 46) : GxC(Clr.panel2))
                     GxText(G, b.g, bx, by, b.w, bh, 11.5 * sc, GxC(b.v = "close" ? Clr.off : hov ? Clr.text : Clr.dim), GxIconFont, 0, 1, 1)
                 }
         }

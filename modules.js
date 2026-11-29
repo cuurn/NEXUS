@@ -2734,6 +2734,7 @@ function hmHtml() {
     seasonYear: new Date().getFullYear(), season: ['WINTER','SPRING','SUMMER','FALL'][Math.floor(new Date().getMonth()/3)] };
 
   const bump = () => { MD.v++; refresh(); };
+  const invalidateInsights = () => { MD.stats = null; MD.rankings = null; MD.activity = null; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const img = u => u ? `${API}img?u=${encodeURIComponent(u)}&t=${TOKEN}` : '';
   const dl = (name, text, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); };
@@ -2920,7 +2921,7 @@ function hmHtml() {
   function seasonalHtml() {
     if (!MD.seasonal && !MD.seasonBusy) setTimeout(loadSeasonal,0);
     const items = MD.seasonal?.items || [];
-    return `<div class="md-tool-card"><div class="md-tool-head"><div><h2>Seasonal anime</h2><p>TV anime by season, with LiveChart as your schedule reference.</p></div><a class="btn sm" href="${MD.seasonal?.livechart_url || `https://www.livechart.me/${MD.season.toLowerCase()}-${MD.seasonYear}/tv`}" target="_blank" rel="noopener">Open LiveChart ↗</a></div><div class="md-bar2"><select class="md-sel" data-xc="mdseason">${['WINTER','SPRING','SUMMER','FALL'].map(x=>`<option${MD.season===x?' selected':''}>${x}</option>`).join('')}</select><input id="md-season-year" class="md-q" type="number" value="${MD.seasonYear}" min="2000" max="2200"><button class="btn pri sm" data-x="mdseasonload">Load season</button></div>${MD.seasonBusy ? '<div class="md-empty">Loading seasonal anime…</div>' : items.length ? `<div class="md-res">${items.map((i,n)=>`<div class="md-r">${poster(i,'sm')}<div class="md-rb"><b>${esc(i.title)}</b><span>${i.year || MD.seasonYear} · ${esc((i.genres||[]).slice(0,4).join(', '))}</span><p>${esc((i.description||'').slice(0,160))}</p><button class="btn sm pri" data-x="mdseasonadd" data-i="${n}">Add to library</button></div></div>`).join('')}</div>` : '<div class="md-empty">No seasonal entries loaded. Open LiveChart to view the schedule.</div>'}</div>`;
+    return `<div class="md-tool-card"><div class="md-tool-head"><div><h2>Seasonal anime</h2><p>Seasonal catalog from AniList; use LiveChart for the airing schedule and times.</p></div><a class="btn sm" href="${MD.seasonal?.livechart_url || `https://www.livechart.me/${MD.season.toLowerCase()}-${MD.seasonYear}/tv`}" target="_blank" rel="noopener">Open LiveChart ↗</a></div><div class="md-bar2"><select class="md-sel" data-xc="mdseason">${['WINTER','SPRING','SUMMER','FALL'].map(x=>`<option${MD.season===x?' selected':''}>${x}</option>`).join('')}</select><input id="md-season-year" class="md-q" type="number" value="${MD.seasonYear}" min="2000" max="2200"><button class="btn pri sm" data-x="mdseasonload">Load season</button></div>${MD.seasonBusy ? '<div class="md-empty">Loading seasonal anime…</div>' : items.length ? `<div class="md-res">${items.map((i,n)=>`<div class="md-r">${poster(i,'sm')}<div class="md-rb"><b>${esc(i.title)}</b><span>${i.year || MD.seasonYear} · ${esc((i.genres||[]).slice(0,4).join(', '))}</span><p>${esc((i.description||'').slice(0,160))}</p><button class="btn sm pri" data-x="mdseasonadd" data-i="${n}">Add to library</button></div></div>`).join('')}</div>` : '<div class="md-empty">No seasonal entries loaded. Open LiveChart to view the schedule.</div>'}</div>`;
   }
 
   // ------------------------------------------------------------------ connections tab
@@ -3031,19 +3032,19 @@ function hmHtml() {
     async mdlistaddselected() { const id=val('md-list-add-item'); if(!id || !MD.selectedList)return toast('Choose a title first',true); const r=await call('custom_list/update',{id:MD.selectedList,item_id:id}); if(r){toast('Added to list');await loadCustomItems();} },
     async mdlistremove(t) { const r=await call('custom_list/update',{id:MD.selectedList,item_id:t.dataset.id,remove:true}); if(r)await loadCustomItems(); },
     async mdmonth(t) { const d=new Date(MD.month+'-01T12:00:00'); d.setMonth(d.getMonth()+Number(t.dataset.step)); MD.month=d.toISOString().slice(0,7); await loadActivity(); },
-    async mdrewatch(t) { const r=await call('rewatch',{id:t.dataset.id}); if(r){MD.edit=r.item.id;toast('Rewatch / reread recorded');await loadLib();} },
+    async mdrewatch(t) { const r=await call('rewatch',{id:t.dataset.id}); if(r){invalidateInsights();MD.edit=r.item.id;toast('Rewatch / reread recorded');await loadLib();} },
     async mdpick() { const r=await getJ(API+`random?group=${encodeURIComponent(val('md-random-group'))}&type=${encodeURIComponent(val('md-random-type'))}`); MD.random=r.item; if(!MD.random)toast('No titles match that picker selection',true); bump(); },
     async mdrecs() { MD.recs=null; await loadRecs(); },
-    async mdrecadd(t) { const it=MD.recs?.items?.[+t.dataset.i]; if(!it)return; const r=await call('add',{item:it}); if(r){toast(r.duplicate?'Already in library':'Added to library');loadLib();} },
+    async mdrecadd(t) { const it=MD.recs?.items?.[+t.dataset.i]; if(!it)return; const r=await call('add',{item:it}); if(r){invalidateInsights();toast(r.duplicate?'Already in library':'Added to library');loadLib();} },
     mdseason: t => { MD.season=t.value; },
     async mdseasonload() { MD.seasonYear=Number(val('md-season-year'))||new Date().getFullYear(); MD.seasonal=null; await loadSeasonal(); },
-    async mdseasonadd(t) { const it=MD.seasonal?.items?.[+t.dataset.i]; if(!it)return; const r=await call('add',{item:it}); if(r){toast(r.duplicate?'Already in library':'Added to library');loadLib();} },
+    async mdseasonadd(t) { const it=MD.seasonal?.items?.[+t.dataset.i]; if(!it)return; const r=await call('add',{item:it}); if(r){invalidateInsights();toast(r.duplicate?'Already in library':'Added to library');loadLib();} },
     mdtype: t => { MD.type = t.dataset.v; MD.status = 'all'; loadLib(); },
     async mdstar(t) {
       const it = MD.lib && MD.lib.items.find(x => x.id === t.dataset.id);
       if (!it) return;
       const r = await call('update', { id: it.id, fields: { favorite: !it.favorite } });
-      if (r) { toast(r.item.favorite ? 'Added to Favorites' : 'Removed from Favorites'); await loadLib(); }
+      if (r) { invalidateInsights(); toast(r.item.favorite ? 'Added to Favorites' : 'Removed from Favorites'); await loadLib(); }
     },
     mdq: t => { MD.q = t.value; clearTimeout(qT); qT = setTimeout(async () => { await loadLib(); const i = document.querySelector('[data-xi=mdq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); },
     mdstatus: t => { MD.status = t.value; loadLib(); },
@@ -3090,6 +3091,7 @@ function hmHtml() {
       const r = await call('update', { id: it.id, fields: f });
 
       if (r) {
+        invalidateInsights();
         MD.edit = null;
         toast('Saved' + (AL.includes(it.type) && it.ids && it.ids.anilist && r.item.sync && r.item.sync.anilist && r.item.sync.anilist.error ? ' here; AniList will be retried' : ''));
         loadLib();
@@ -3110,6 +3112,7 @@ function hmHtml() {
       const r = await call('remove', { id: it.id, delete_remote: !!both });
 
       if (r) {
+        invalidateInsights();
         MD.edit = null;
         toast(r.message || 'Removed');
         loadLib();
@@ -3147,6 +3150,7 @@ function hmHtml() {
       }
 
       MD.manual = null;
+      invalidateInsights();
       toast('Added');
       loadLib();
     },
@@ -3193,6 +3197,7 @@ function hmHtml() {
       if (!r) return;
 
       r0.in_library = r.item.id;
+      invalidateInsights();
       toast(r.duplicate ? 'Already in your library' : `Added "${r.item.title}"`);
       loadLib();
       bump();

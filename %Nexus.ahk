@@ -6001,6 +6001,7 @@ WheelRefresh() {
 ;   page --POST /api/cmd--> server.py --WM_COPYDATA--> NEXUS (WebCmd)
 
 global WebOn := true, WebPort := 47913, WebToken := "", WebPid := 0, WebPy := "", WebEdge := ""
+global WebLaunching := false, WebLaunchTick := 0
 global WebPage := "dashboard", WebStamp := 0, WebCapturing := "", WebQueue := [], WebLastPush := 0
 global WebHist := Map("cpu", [], "gpu", [], "ram", [], "ping", []), WebPing := -1, WebPingSrc := "internet"
 global WebProcs := [], WebHw := "", ClassicForce := false
@@ -6148,8 +6149,10 @@ WebWin() {
 
 ; ---- show / hide the hub window
 WebShow(pageName := "", boot := false) {
+    global WebLaunching, WebLaunchTick
     WebServer()
     if w := WebWin() {
+        WebLaunching := false
         WebFrameless(w)
         if !DllCall("IsWindowVisible", "Ptr", w)
             WinShow(w)
@@ -6159,7 +6162,16 @@ WebShow(pageName := "", boot := false) {
         WebPush(true)
         return
     }
-    WebWaitServer()
+    ; Prevent two near-simultaneous calls from opening two app windows before the
+    ; first browser window has finished creating itself.
+    if WebLaunching && (A_TickCount - WebLaunchTick) < 12000
+        return
+    WebLaunching := true
+    WebLaunchTick := A_TickCount
+    if !WebWaitServer() {
+        WebLaunching := false
+        return
+    }
     WebPush(true)
     url := "http://127.0.0.1:" WebPort "/?t=" WebToken (boot ? "&boot=1" : "") "#" (pageName != "" ? pageName : IniRead(INI, "Hub", "WebPage", "dashboard"))
     MonitorGetWorkArea(MonitorGetPrimary(), &l, &tp, &r, &b)
@@ -6198,8 +6210,10 @@ WebWaitServer() {
 }
 
 WebFocusNew() {
+    global WebLaunching
     static tries := 0
     if w := WebWin() {
+        WebLaunching := false
         tries := 0
         WebFrameless(w)
         try WinActivate(w)
@@ -6207,8 +6221,10 @@ WebFocusNew() {
     }
     if ++tries < 20
         SetTimer(WebFocusNew, -250)
-    else
+    else {
         tries := 0
+        WebLaunching := false
+    }
 }
 
 WebHide() {
@@ -10558,12 +10574,9 @@ ComputeHubScale()
 BuildHub()
 ExtrasStart()
 WebStart()
-WebWasOpen := false
-if WebUse() && (w := WebWin()) {   ; a hub window left open from before a reload still runs the old page: reopen it fresh
-    WebWasOpen := true
-    try WinClose(w)
-    WinWaitClose(w, , 2)
-}
+; Reuse an existing NEXUS app window instead of closing it and racing a new
+; Chromium launch. WebShow activates the existing window and refreshes its state.
+WebWasOpen := WebUse() && !!WebWin()
 if WebUse() && (BootOn || StartHub || WebWasOpen)
     WebShow("", BootOn)            ; boot animation plays in the hub; it hides itself after if "open hub on start" is off
 else if StartHub

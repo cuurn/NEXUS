@@ -394,6 +394,7 @@ def update_item(iid, f):
             raise ValueError('That entry no longer exists')
         sync_changed = False
         old_status, old_progress = it['status'], it['progress']['cur']
+        old_favorite, old_rating, old_rank = bool(it.get('favorite')), it.get('rating'), it.get('rank')
         if 'rank' in f:
             it['rank'] = int(_num(f['rank'], 1, 9999) or 0) or None
         if 'title' in f:
@@ -442,6 +443,12 @@ def update_item(iid, f):
             _record_activity('status', it, '%s → %s' % (old_status, it['status']))
         if it['progress']['cur'] != old_progress:
             _record_activity('progress', it, '%s %s' % (it['progress']['cur'], it['progress']['unit']))
+        if bool(it.get('favorite')) != old_favorite:
+            _record_activity('favorite' if it.get('favorite') else 'unfavorite', it)
+        if it.get('rating') != old_rating:
+            _record_activity('rated', it, 'Rating: %s' % (it.get('rating') if it.get('rating') is not None else 'cleared'))
+        if it.get('rank') != old_rank:
+            _record_activity('ranked', it, 'Rank: %s' % (it.get('rank') or 'cleared'))
         save_lib()
     if sync_changed and it['type'] in AL_TYPES and it['ids'].get('anilist'):
         on_local_edit(it)

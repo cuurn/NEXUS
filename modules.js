@@ -2710,14 +2710,21 @@ function hmHtml() {
    (routes under /api/spotify/media/, a path kept only so server.py needs no change). Nothing here talks to the outside services directly. */
 (() => {
   const API = '/api/spotify/media/';
-  const TYPES = ['anime', 'manga', 'manhwa', 'manhua', 'movie', 'tv', 'music', 'podcast', 'audiobook'];
-  const CORE = ['anime', 'manga', 'manhwa', 'manhua', 'movie', 'tv'];          // music, podcasts and audiobooks only show a chip once you have some
-  const AL = ['anime', 'manga', 'manhwa', 'manhua'];                           // the types that sync with AniList
-  const TL = { anime: 'Anime', manga: 'Manga', manhwa: 'Manhwa', manhua: 'Manhua', movie: 'Movies', tv: 'TV', music: 'Music', podcast: 'Podcasts', audiobook: 'Audiobooks' };
-  const TL1 = { anime: 'Anime', manga: 'Manga', manhwa: 'Manhwa', manhua: 'Manhua', movie: 'Movie', tv: 'TV show', music: 'Music', podcast: 'Podcast', audiobook: 'Audiobook' };
-  const W = ['Plan to Watch', 'Watching', 'Completed', 'On Hold', 'Dropped'], R = ['Plan to Read', 'Reading', 'Completed', 'On Hold', 'Dropped'], L = ['Want to Listen', 'Listening', 'Finished'];
-  const STAT = { anime: W, tv: W, manga: R, manhwa: R, manhua: R, movie: ['Plan to Watch', 'Watched'], music: L, podcast: L, audiobook: L };
-  const STAT_ALL = ['Plan to Watch', 'Watching', 'Plan to Read', 'Reading', 'Completed', 'Watched', 'On Hold', 'Dropped', ...L];
+  const TYPES = ['anime', 'manga', 'manhwa', 'manhua', 'movie', 'tv'];
+  const CORE = TYPES;
+  const AL = ['anime', 'manga', 'manhwa', 'manhua'];
+  const TL = { anime: 'Anime', manga: 'Manga', manhwa: 'Manhwa', manhua: 'Manhua', movie: 'Movies', tv: 'TV' };
+  const TL1 = { anime: 'Anime', manga: 'Manga', manhwa: 'Manhwa', manhua: 'Manhua', movie: 'Movie', tv: 'TV show' };
+  // Keep the backend's AniList-compatible values; display shared category labels in the UI.
+  const STAT = { anime: ['Completed', 'Watching', 'Plan to Watch', 'On Hold', 'Dropped'], tv: ['Completed', 'Watching', 'Plan to Watch', 'On Hold', 'Dropped'], manga: ['Completed', 'Reading', 'Plan to Read', 'On Hold', 'Dropped'], manhwa: ['Completed', 'Reading', 'Plan to Read', 'On Hold', 'Dropped'], manhua: ['Completed', 'Reading', 'Plan to Read', 'On Hold', 'Dropped'], movie: ['Watched', 'Plan to Watch'] };
+  const GROUPS = [
+    { label: 'Completed', statuses: ['Completed', 'Watched'] },
+    { label: 'Watching', statuses: ['Watching', 'Reading'] },
+    { label: 'Planning', statuses: ['Plan to Watch', 'Plan to Read'] },
+    { label: 'Paused', statuses: ['On Hold'] },
+    { label: 'Dropped', statuses: ['Dropped'] }
+  ];
+  const statusLabel = s => ({ 'Plan to Watch': 'Planning', 'Plan to Read': 'Planning', 'Reading': 'Watching', 'On Hold': 'Paused', 'Watched': 'Completed' }[s] || s);
   const SRC = [['anilist', 'Anime'], ['manga', 'Manga & co'], ['tmdb', 'Movies & TV'], ['imdb', 'IMDb link']];
   const unitOf = t => AL.slice(1).includes(t) ? 'chapters' : t === 'music' ? 'tracks' : 'episodes';
   const MD = { v: 0, tab: 'library', lib: null, st: null, q: '', type: 'all', status: 'all', sort: 'recent', src: 'anilist', sq: '', res: null,
@@ -2751,7 +2758,7 @@ function hmHtml() {
   }
 
   // ------------------------------------------------------------------ pieces
-  const stClass = s => ({ 'Plan to Watch': 'pl', 'Want to Listen': 'pl', 'Watching': 'on', 'Listening': 'on', 'Completed': 'ok', 'Watched': 'ok', 'Finished': 'ok', 'On Hold': 'hd', 'Dropped': 'dr' }[s] || 'pl');
+  const stClass = s => ({ 'Plan to Watch': 'pl', 'Plan to Read': 'pl', 'Watching': 'on', 'Reading': 'on', 'Completed': 'ok', 'Watched': 'ok', 'On Hold': 'hd', 'Dropped': 'dr' }[s] || 'pl');
   const sub = it => [it.creator, it.year].filter(Boolean).map(esc).join(' · ');
   const poster = (it, cls = '') => it.cover ? `<img class="md-img ${cls}" src="${img(it.cover)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">`
     : `<div class="md-img md-noimg ${cls}">${esc((it.title || '?').slice(0, 1))}</div>`;
@@ -2766,11 +2773,14 @@ function hmHtml() {
   }
   function itemCard(it) {
     const p = it.progress || {}, pct = p.total ? Math.min(100, Math.round(p.cur * 100 / p.total)) : 0;
-    return `<div class="md-card" data-x="mdopen" data-id="${esc(it.id)}">
-      <div class="md-poster">${poster(it)}<span class="md-type">${TL1[it.type]}</span><button class="md-star${it.favorite ? ' on' : ''}" data-x="mdstar" data-id="${esc(it.id)}" title="${it.favorite ? 'Remove from Favorites' : 'Add to Favorites'}" aria-label="${it.favorite ? 'Remove from Favorites' : 'Add to Favorites'}">${it.favorite ? '★' : '☆'}</button>${it.rating ? `<span class="md-rate">★ ${it.rating}</span>` : ''}</div>
-      <div class="md-t"><b title="${esc(it.title)}">${esc(it.title)}</b><span>${sub(it) || '&nbsp;'}</span></div>
-      <div class="md-meta"><span class="md-st ${stClass(it.status)}">${esc(it.status)}</span>${p.unit && (p.total || p.cur) ? `<span class="md-pg">${p.cur}${p.total ? '/' + p.total : ''}</span>` : ''}${syncBadge(it)}</div>
-      ${p.total && it.status !== 'Plan to Watch' ? `<div class="md-bar"><i style="width:${pct}%"></i></div>` : ''}</div>`;
+    return `<div class="md-list-row" data-x="mdopen" data-id="${esc(it.id)}">
+      <div class="md-row-title">${poster(it, 'sm')}<div class="md-row-name"><b title="${esc(it.title)}">${esc(it.title)}</b><span>${sub(it) || '&nbsp;'}</span></div></div>
+      <div class="md-row-score">${it.rating ? `<span class="md-score">★ ${it.rating.toFixed ? it.rating.toFixed(1) : it.rating}</span>` : '<span class="md-muted">—</span>'}</div>
+      <div class="md-row-progress">${p.unit && (p.total || p.cur) ? `<span>${p.cur}${p.total ? ' / ' + p.total : ''}</span>${p.total ? `<i class="md-progress-track"><b style="width:${pct}%"></b></i>` : ''}` : '<span class="md-muted">—</span>'}</div>
+      <div class="md-row-type">${TL1[it.type]}</div>
+      <button class="md-star md-row-star${it.favorite ? ' on' : ''}" data-x="mdstar" data-id="${esc(it.id)}" title="${it.favorite ? 'Remove from Favorites' : 'Add to Favorites'}" aria-label="${it.favorite ? 'Remove from Favorites' : 'Add to Favorites'}">${it.favorite ? '★' : '☆'}</button>
+      ${syncBadge(it) ? `<div class="md-row-sync">${syncBadge(it)}</div>` : ''}
+    </div>`;
   }
   const jobBanner = () => {
     const j = MD.job; if (!j) return '';
@@ -2788,17 +2798,18 @@ function hmHtml() {
     const L0 = MD.lib;
     if (!L0) return '<div class="empty">Loading your library...</div>';
     const c = L0.counts || {};
-    const chips = [['all', 'All', L0.total || 0], ...TYPES.filter(t => CORE.includes(t) || c[t] || MD.type === t).map(t => [t, TL[t], c[t] || 0]), ['favorites', 'Favorites', c.favorites || 0]].map(([v, l, n]) => `<button class="md-chip${MD.type === v ? ' on' : ''}" data-x="mdtype" data-v="${v}">${v === 'favorites' ? '★ ' : ''}${l}<em>${n}</em></button>`).join('');
-    const sts = MD.type === 'all' || MD.type === 'favorites' ? STAT_ALL : STAT[MD.type];
+    const chips = [['all', 'All', L0.total || 0], ...TYPES.map(t => [t, TL[t], c[t] || 0]), ['favorites', 'Favorites', c.favorites || 0]].map(([v, l, n]) => `<button class="md-chip${MD.type === v ? ' on' : ''}" data-x="mdtype" data-v="${v}">${v === 'favorites' ? '★ ' : ''}${l}<em>${n}</em></button>`).join('');
+    const typeStatuses = MD.type === 'all' || MD.type === 'favorites' ? GROUPS.map(g => g.label) : [...new Set(STAT[MD.type].map(statusLabel))];
     const bar = `<div class="md-bar2"><input class="md-q" data-xi="mdq" placeholder="Search titles, creators, notes, genres" value="${esc(MD.q)}">
-      <select class="md-sel" data-xc="mdstatus"><option value="all">Any status</option>${sts.map(s => `<option${MD.status === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
+      <select class="md-sel" data-xc="mdstatus"><option value="all">Any status</option>${typeStatuses.map(s => `<option value="${s}"${MD.status === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
       <select class="md-sel" data-xc="mdsort">${[['recent', 'Recently added'], ['title', 'Title A-Z'], ['rating', 'My rating'], ['release', 'Release year']].map(([v, l]) => `<option value="${v}"${MD.sort === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
       ${btn('Add manually', 'data-x="mdmanual"', 'pri sm')}</div><div class="md-chips">${chips}</div>`;
     if (L0.error) return bar + `<div class="card empty">${esc(L0.error)}</div>`;
     const total = MD.type === 'favorites' ? (c.favorites || 0) : (L0.total || 0);
     if (!L0.items.length) return bar + `<div class="card empty">${total ? 'Nothing matches that filter.' : MD.type === 'favorites' ? 'No favorites yet. Tap the star on any title to add it here.' : 'Your library is empty. Use <b>Discover</b> to search anime, manga, manhwa, manhua, movies and TV, or bring in your AniList lists and IMDb exports from <b>Connections</b>.'}</div>`;
-    const groups = sts.map(status => ({ status, items: L0.items.filter(it => it.status === status) })).filter(g => g.items.length);
-    return bar + `<div class="md-sections">${groups.map(g => `<section class="md-section"><div class="md-section-head"><h3>${esc(g.status)}</h3><span>${g.items.length}</span></div><div class="md-grid">${g.items.map(itemCard).join('')}</div></section>`).join('')}</div>`;
+    const groups = GROUPS.map(group => ({ label: group.label, items: L0.items.filter(it => group.statuses.includes(it.status)) })).filter(g => g.items.length);
+    const tableHead = `<div class="md-list-head"><span>Title</span><span>Score</span><span>Progress</span><span>Type</span><span></span></div>`;
+    return bar + `<div class="md-sections">${groups.map(g => `<section class="md-section"><div class="md-section-head"><h3>${g.label}</h3><span>${g.items.length}</span></div>${tableHead}<div class="md-list">${g.items.map(itemCard).join('')}</div></section>`).join('')}</div>`;
   }
 
   // ------------------------------------------------------------------ edit / manual modal
@@ -2815,7 +2826,7 @@ function hmHtml() {
       <div class="md-mh">${poster(it, 'sm')}<div><h2>${esc(it.title)}</h2><p>${TL1[it.type]}${it.kind && it.kind !== it.type ? ' · ' + esc(it.kind) : ''}${it.source !== 'manual' ? ' · from ' + esc(it.source) : ''} · added ${esc((it.added || '').slice(0, 10))}</p><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${links}</div></div></div>
       ${syncLine}
       <div class="md-form">
-        <label>Status<select id="mde-status">${STAT[it.type].map(x => `<option${it.status === x ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+        <label>Status<select id="mde-status">${STAT[it.type].map(x => `<option value="${x}"${it.status === x ? ' selected' : ''}>${statusLabel(x)}</option>`).join('')}</select></label>
         ${p.unit ? `<label>Progress (${esc(p.unit)})<span class="row" style="gap:6px"><input id="mde-cur" type="number" min="0" value="${p.cur}"><span>of</span><input id="mde-total" type="number" min="0" value="${p.total || ''}" placeholder="?"></span></label>` : ''}
         <label>My rating (0-10)<input id="mde-rating" type="number" min="0" max="10" step="0.5" value="${it.rating ?? ''}" placeholder="not rated"></label>
         <label class="wide">Notes<textarea id="mde-notes" rows="3">${esc(it.notes)}</textarea></label>
@@ -2831,7 +2842,7 @@ function hmHtml() {
     const m = MD.manual; if (!m) return '';
     return `<div class="md-bg"><div class="md-modal"><h2>Add manually</h2>
       <div class="md-form"><label>Type<select id="mdm-type" data-xc="mdmtype">${TYPES.map(t => `<option value="${t}"${m.type === t ? ' selected' : ''}>${TL1[t]}</option>`).join('')}</select></label>
-        <label>Status<select id="mdm-status">${STAT[m.type].map(x => `<option>${x}</option>`).join('')}</select></label>
+        <label>Status<select id="mdm-status">${STAT[m.type].map(x => `<option value="${x}">${statusLabel(x)}</option>`).join('')}</select></label>
         <label class="wide">Title<input id="mdm-title" placeholder="Title" value="${esc(m.title || '')}"></label>
         <label>${m.type === 'movie' ? 'Director' : AL.includes(m.type) ? 'Author / artist' : 'Creator / artist'}<input id="mdm-creator"></label><label>Year<input id="mdm-year" type="number"></label>
         <label class="wide">Description<textarea id="mdm-desc" rows="3"></textarea></label></div>
@@ -3295,7 +3306,8 @@ function hmHtml() {
 .md-caps b{display:block}.md-caps span{opacity:.65;display:block;line-height:1.4}
 .md-steps{margin:10px 0;padding-left:20px;font-size:12.5px;line-height:1.7}.md-steps code{background:#242424;padding:1px 6px;border-radius:6px;user-select:all}
 .md-log{list-style:none;margin:0;padding:0;font-size:12.5px}.md-log li{margin-bottom:10px}.md-log div{opacity:.8}
-.md-sections{display:flex;flex-direction:column;gap:24px}.md-section{min-width:0}.md-section-head{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:0 2px 9px;border-bottom:1px solid var(--line)}.md-section-head h3{margin:0;font-size:17px;font-weight:800;letter-spacing:-.02em}.md-section-head span{font-size:12px;color:var(--dim);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:2px 8px}.md-star{position:absolute;z-index:2;right:7px;top:7px;width:32px;height:32px;border:1px solid rgba(255,255,255,.16);border-radius:50%;background:rgba(8,10,16,.78);color:#c6cbd6;font-size:21px;line-height:1;cursor:pointer;display:grid;place-items:center;backdrop-filter:blur(8px)}.md-star:hover{border-color:var(--accent);color:var(--accent)}.md-star.on{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,transparent);text-shadow:0 0 10px color-mix(in srgb,var(--warn) 55%,transparent)}.md-chip.on{background:var(--accent);color:var(--bg)}.md-chip{background:var(--panel2);color:var(--text);border:1px solid var(--line)}.md-chip:hover{border-color:var(--accent)}
+.md-sections{display:flex;flex-direction:column;gap:24px}.md-section{min-width:0}.md-section-head{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:0 2px 9px;border-bottom:1px solid var(--line)}.md-section-head h3{margin:0;font-size:17px;font-weight:800;letter-spacing:-.02em}.md-section-head span{font-size:12px;color:var(--dim);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:2px 8px}.md-list-head,.md-list-row{display:grid;grid-template-columns:minmax(220px,2.4fr) minmax(62px,.55fr) minmax(120px,1fr) minmax(74px,.65fr) 34px;gap:12px;align-items:center}.md-list-head{padding:7px 12px;color:var(--dim);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em}.md-list{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:color-mix(in srgb,var(--panel) 70%,transparent)}.md-list-row{position:relative;padding:9px 12px;min-height:84px;border-top:1px solid var(--line);cursor:pointer;transition:background .12s}.md-list-row:first-child{border-top:0}.md-list-row:hover{background:color-mix(in srgb,var(--accent) 7%,var(--panel))}.md-row-title{display:flex;align-items:center;gap:12px;min-width:0}.md-img.sm{width:46px;height:66px;object-fit:cover;border-radius:5px}.md-noimg.md-img.sm{display:flex;align-items:center;justify-content:center}.md-row-name{display:flex;flex-direction:column;gap:4px;min-width:0}.md-row-name b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.md-row-name span,.md-muted{font-size:11.5px;color:var(--dim)}.md-row-score{font-size:12px;font-weight:700}.md-score{color:var(--warn)}.md-row-progress{display:flex;flex-direction:column;gap:6px;font-size:12px}.md-progress-track{display:block;width:100%;height:4px;border-radius:9px;background:var(--line);overflow:hidden}.md-progress-track b{display:block;height:100%;background:var(--accent);border-radius:9px}.md-row-type{font-size:12px;color:var(--dim)}.md-star{width:30px;height:30px;border:1px solid var(--line);border-radius:50%;background:var(--panel2);color:var(--dim);font-size:19px;line-height:1;cursor:pointer;display:grid;place-items:center}.md-star:hover{border-color:var(--accent);color:var(--accent)}.md-star.on{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,transparent)}.md-row-sync{grid-column:1/-1;font-size:10px;margin-left:58px;margin-top:-5px}.md-chip.on{background:var(--accent);color:var(--bg)}.md-chip{background:var(--panel2);color:var(--text);border:1px solid var(--line)}.md-chip:hover{border-color:var(--accent)}
+@media(max-width:720px){.md-list-head{display:none}.md-list-row{grid-template-columns:minmax(0,1fr) 34px;gap:8px}.md-row-score,.md-row-progress,.md-row-type{display:none}.md-row-sync{grid-column:1/-1}}
 .bad{color:#f87171}.warn{color:#fbbf24}`;
 })();
 

@@ -29,7 +29,7 @@ class FakeAniList:
             m.update(type='MANGA', chapters=50, volumes=5, countryOfOrigin=country, format='MANGA', siteUrl='https://anilist.co/manga/%d' % mid,
                      staff={'edges': [{'node': {'name': {'full': 'Author A'}}}, {'node': {'name': {'full': 'Artist B'}}}, {'node': {'name': {'full': 'Third'}}}]})
         else:
-            m.update(episodes=12, seasonYear=2020, studios={'nodes': [{'name': 'Studio X'}]})
+            m.update(episodes=12, duration=24, seasonYear=2020, studios={'nodes': [{'name': 'Studio X'}]})
         return m
 
     def put(self, mid, status='CURRENT', progress=0, score=0, notes='', manga=False, country='JP'):
@@ -74,6 +74,8 @@ class FakeAniList:
                 if e['id'] == v['id']:
                     del self.entries[mid]
             return {'data': {'DeleteMediaListEntry': {'deleted': True}}}
+        if 'id_in:$ids' in q:
+            return {'data': {'Page': {'media': [self.media(int(mid)) for mid in v.get('ids', [])]}}}
         if 'Page(' in q:
             if 'type:MANGA' in q:
                 return {'data': {'Page': {'media': [self.media(50, 'Solo Leveling', True, 'KR'), self.media(51, 'Some Manhua', True, 'CN'), self.media(52, 'Berserk', True, 'JP')]}}}
@@ -206,6 +208,18 @@ class Library(Base):
         self.assertTrue(any(x['action'] == 'rewatch' for x in M.lib()['activity']))
         M.custom_list_update(row['id'], item_id=anime['id'], remove=True)
         self.assertEqual(M.custom_list_update(row['id'])['items'], [])
+
+    def test_anime_watch_time_uses_anilist_episode_duration(self):
+        anime = self.anime(30)
+        M.update_item(anime['id'], {'progress_cur': 5})
+        stats = M.statistics()
+        self.assertEqual(stats['estimated_anime_minutes'], 120)
+        self.assertEqual(stats['estimated_anime_titles'], 1)
+        self.assertEqual(stats['time_spent_minutes'], 120)
+        M.rewatch_item(anime['id'])
+        M.update_item(anime['id'], {'progress_cur': 2})
+        stats = M.statistics()
+        self.assertEqual(stats['estimated_anime_minutes'], 12 * 24 + 2 * 24)
 
     def test_activity_calendar_groups_events_by_day(self):
         it = M.add_item({'type': 'movie', 'title': 'Calendar title'})[0]

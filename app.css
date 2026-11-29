@@ -944,8 +944,11 @@ html[data-theme="ORBITAL"] .logo {
   filter: drop-shadow(0 0 15px #69e6ff88);
 }
 html[data-theme="ORBITAL"] #nav {
-  overflow: visible; padding: 14px 0;
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+  padding: 14px 0;
   display: flex; flex-direction: column; align-items: center; gap: 7px;
+  scrollbar-width: thin; scrollbar-color: #31566b transparent;
 }
 html[data-theme="ORBITAL"] .nav-i {
   width: 52px; height: 48px; min-height: 48px;

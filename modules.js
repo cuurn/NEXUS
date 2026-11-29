@@ -2861,6 +2861,7 @@ function hmHtml() {
       </div>
       <div class="md-acts"><button class="btn pri" data-x="mdsave">Save</button><button class="btn" data-x="mdclose">Cancel</button><button class="btn" data-x="mdrewatch" data-id="${esc(it.id)}">↻ Rewatch / Reread (${it.rewatches || 0})</button><span style="flex:1"></span><button class="btn" data-x="mdstar" data-id="${esc(it.id)}">${it.favorite ? '★ Favorited' : '☆ Add to Favorites'}</button><button class="btn danger" data-x="mdremove">Remove</button></div>
       ${MD.customLists && MD.customLists.length ? `<div class="md-list-assign"><select id="mde-list" class="md-sel">${MD.customLists.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="btn sm" data-x="mdlistadd" data-id="${esc(it.id)}">Add to custom list</button></div>` : ''}
+      <div class="md-list-assign"><button class="btn sm" data-x="mdsimilar">Find similar titles</button><button class="btn sm" data-x="mdfranchise">Generate watch order</button></div>
     </div></div>`;
   }
   function manualModal() {
@@ -3052,8 +3053,8 @@ function hmHtml() {
     async mdmonth(t) { const d=new Date(MD.month+'-01T12:00:00'); d.setMonth(d.getMonth()+Number(t.dataset.step)); MD.month=d.toISOString().slice(0,7); await loadActivity(); },
     async mdrewatch(t) { const r=await call('rewatch',{id:t.dataset.id}); if(r){invalidateInsights();MD.edit=r.item.id;toast('Rewatch / reread recorded');await loadLib();} },
     async mdpick() { const r=await getJ(API+`random?group=${encodeURIComponent(val('md-random-group'))}&type=${encodeURIComponent(val('md-random-type'))}&genre=${encodeURIComponent(val('md-random-genre'))}`); MD.random=r.item; if(!MD.random)toast('No titles match that picker selection',true); bump(); },
-    async mdsimilar(t) { MD.similar=null; try{MD.similar=await getJ(API+'similar?id='+encodeURIComponent(t.dataset.id));}catch(e){toast('Could not load similar titles',true);} bump(); },
-    async mdfranchise(t) { const it=MD.lib?.items.find(x=>x.id===t.dataset.id); if(!it?.franchise)return toast('Add a franchise name first',true); try{MD.franchiseItems=await getJ(API+'watch_order?franchise='+encodeURIComponent(it.franchise));}catch(e){toast('Could not load franchise order',true);} bump(); },
+    async mdsimilar() { const id=MD.edit; if(!id)return; try{const r=await getJ(API+'similar?id='+encodeURIComponent(id)); const names=(r.items||[]).map(x=>x.title+' ('+TL1[x.type]+')'); alert(names.length?'Similar titles in your library:\n\n'+names.join('\n'):'No similar titles found in your library.');}catch(e){toast('Could not load similar titles',true);} },
+    async mdfranchise() { const it=MD.lib?.items.find(x=>x.id===MD.edit); if(!it?.franchise)return toast('Add a franchise name first, then save the title',true); try{const r=await getJ(API+'watch_order?franchise='+encodeURIComponent(it.franchise)); const names=(r.items||[]).map((x,n)=>(n+1)+'. '+x.title+(x.year?' ('+x.year+')':'')); alert(names.length?'Suggested release order for '+it.franchise+':\n\n'+names.join('\n'):'No other titles found for this franchise.');}catch(e){toast('Could not load franchise order',true);} },
     async mdrecs() { MD.recs=null; await loadRecs(); },
     async mdrecadd(t) { const it=MD.recs?.items?.[+t.dataset.i]; if(!it)return; const r=await call('add',{item:it}); if(r){invalidateInsights();toast(r.duplicate?'Already in library':'Added to library');loadLib();} },
     mdseason: t => { MD.season=t.value; },

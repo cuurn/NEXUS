@@ -313,6 +313,11 @@ def clean_item(d, keep_id=False):
         'creator': _clip(d.get('creator'), 200), 'year': _year(d.get('year')),
         'description': _clip(d.get('description'), 3000),
         'genres': [_clip(g, 40) for g in (d.get('genres') or [])][:8],
+        'aliases': list(dict.fromkeys(_clip(x, 160).strip() for x in (d.get('aliases') or []) if _clip(x, 160).strip()))[:20],
+        'franchise': _clip(d.get('franchise'), 120).strip(),
+        'time_spent_minutes': int(_num(d.get('time_spent_minutes'), 0, 10000000) or 0),
+        'tier': d.get('tier') if d.get('tier') in ('S','A','B','C','D','F') else '',
+        'characters': list(dict.fromkeys(_clip(x, 100).strip() for x in (d.get('characters') or []) if _clip(x, 100).strip()))[:100],
         'source': _clip(d.get('source') or 'manual', 20), 'url': _clip(d.get('url'), 600),
         'status': st, 'progress': {'cur': cur, 'total': total, 'unit': unit},
         'favorite': bool(d.get('favorite', False)),
@@ -384,7 +389,7 @@ def add_item(d, force=False):
     return it, False
 
 
-UPDATABLE = ('title', 'creator', 'year', 'description', 'cover', 'url', 'status', 'rating', 'notes', 'genres')
+UPDATABLE = ('title', 'creator', 'year', 'description', 'cover', 'url', 'status', 'rating', 'notes', 'genres', 'aliases', 'franchise', 'time_spent_minutes', 'tier', 'characters')
 
 
 def update_item(iid, f):
@@ -395,6 +400,8 @@ def update_item(iid, f):
         sync_changed = False
         old_status, old_progress = it['status'], it['progress']['cur']
         old_favorite, old_rating, old_rank = bool(it.get('favorite')), it.get('rating'), it.get('rank')
+        old_time = int(it.get('time_spent_minutes') or 0)
+        old_tier = it.get('tier', '')
         if 'rank' in f:
             it['rank'] = int(_num(f['rank'], 1, 9999) or 0) or None
         if 'title' in f:
@@ -409,6 +416,19 @@ def update_item(iid, f):
             it['year'] = _year(f['year'])
         if 'genres' in f and isinstance(f['genres'], list):
             it['genres'] = [_clip(g, 40) for g in f['genres']][:8]
+        if 'aliases' in f and isinstance(f['aliases'], list):
+            it['aliases'] = list(dict.fromkeys(_clip(x, 160).strip() for x in f['aliases'] if _clip(x, 160).strip()))[:20]
+        if 'franchise' in f:
+            it['franchise'] = _clip(f['franchise'], 120).strip()
+        if 'time_spent_minutes' in f:
+            it['time_spent_minutes'] = int(_num(f['time_spent_minutes'], 0, 10000000) or 0)
+        if 'tier' in f:
+            tier = _clip(f['tier'], 1).upper()
+            if tier not in ('', 'S', 'A', 'B', 'C', 'D', 'F'):
+                raise ValueError('Tier must be S, A, B, C, D, F or blank')
+            it['tier'] = tier
+        if 'characters' in f and isinstance(f['characters'], list):
+            it['characters'] = list(dict.fromkeys(_clip(x, 100).strip() for x in f['characters'] if _clip(x, 100).strip()))[:100]
         if 'favorite' in f:
             it['favorite'] = bool(f['favorite'])
         if 'status' in f and f['status'] != it['status']:
@@ -449,6 +469,12 @@ def update_item(iid, f):
             _record_activity('rated', it, 'Rating: %s' % (it.get('rating') if it.get('rating') is not None else 'cleared'))
         if it.get('rank') != old_rank:
             _record_activity('ranked', it, 'Rank: %s' % (it.get('rank') or 'cleared'))
+        if it.get('tier', '') != old_tier:
+            _record_activity('tier', it, 'Tier: %s' % (it.get('tier') or 'cleared'))
+        time_delta = int(it.get('time_spent_minutes') or 0) - old_time
+        if time_delta > 0:
+            event = _record_activity('time', it, '+%d min' % time_delta)
+            event['minutes'] = time_delta
         save_lib()
     if sync_changed and it['type'] in AL_TYPES and it['ids'].get('anilist'):
         on_local_edit(it)
@@ -499,7 +525,7 @@ def query(q='', typ='all', status='all', sort='recent', filters=None):
         accepted = grouped.get(status, (status,))
         items = [i for i in items if i['status'] in accepted]
     if q:
-        items = [i for i in items if q in ' '.join([i['title'], i['creator'], i['notes'], i['description'], ' '.join(i['genres'])]).casefold()]
+        items = [i for i in items if q in ' '.join([i['title'], i['creator'], i['notes'], i['description'], i.get('franchise',''), ' '.join(i.get('aliases', [])), ' '.join(i.get('characters', [])), ' '.join(i['genres'])]).casefold()]
     filters = filters or {}
     genre = str(filters.get('genre') or '').casefold().strip()
     if genre:
@@ -601,7 +627,7 @@ def rewatch_item(iid):
     return it
 
 
-def random_pick(group='all', typ='all'):
+def random_pick(group='all', typ='all', genre=''):
     groups = {'watching': ('Watching', 'Reading'), 'paused': ('On Hold',),
               'planning': ('Plan to Watch', 'Plan to Read'), 'completed': ('Completed', 'Watched')}
     items = [i for i in lib()['items'] if i.get('type') in VISIBLE_TYPES]
@@ -611,6 +637,8 @@ def random_pick(group='all', typ='all'):
         items = [i for i in items if i.get('favorite')]
     if group in groups:
         items = [i for i in items if i['status'] in groups[group]]
+    if genre:
+        items = [i for i in items if any(str(genre).casefold() == str(g).casefold() for g in i.get('genres', []))]
     return random.choice(items) if items else None
 
 
@@ -626,9 +654,15 @@ def statistics():
         {'label': 'Watching', 'statuses': ('Watching', 'Reading')},
         {'label': 'Planning', 'statuses': ('Plan to Watch', 'Plan to Read')},
         {'label': 'Paused', 'statuses': ('On Hold',)}, {'label': 'Dropped', 'statuses': ('Dropped',)})}
+    score_bins = {'0–2': 0, '2–4': 0, '4–6': 0, '6–8': 0, '8–10': 0}
+    for score in rated:
+        key = '8–10' if score >= 8 else '6–8' if score >= 6 else '4–6' if score >= 4 else '2–4' if score >= 2 else '0–2'
+        score_bins[key] += 1
     return {'total': len(items), 'by_type': {t: sum(1 for i in items if i['type'] == t) for t in VISIBLE_TYPES},
             'by_status': status_counts, 'favorites': sum(1 for i in items if i.get('favorite')),
             'rated': len(rated), 'average_rating': round(sum(rated) / len(rated), 2) if rated else None,
+            'score_distribution': score_bins, 'time_spent_minutes': sum(int(i.get('time_spent_minutes') or 0) for i in items),
+            'tier_counts': {t: sum(1 for i in items if i.get('tier') == t) for t in ('S','A','B','C','D','F')},
             'rewatches': sum(int(i.get('rewatches') or 0) for i in items),
             'progress': {'episodes': sum(i['progress']['cur'] for i in items if i['progress']['unit'] == 'episodes'),
                          'chapters': sum(i['progress']['cur'] for i in items if i['progress']['unit'] == 'chapters')},
@@ -677,6 +711,94 @@ def recommendations():
             item = _al_media_item(media)
             found[str(media['id'])] = item
     return {'items': list(found.values())[:30], 'note': 'Based on recommendations for titles in your library.'}
+
+
+def bulk_update(ids, fields):
+    if not isinstance(ids, list) or not ids:
+        raise ValueError('Select at least one title')
+    if not isinstance(fields, dict) or not fields:
+        raise ValueError('Choose at least one change')
+    allowed = {'status', 'rating', 'favorite', 'tier', 'franchise'}
+    clean = {k: v for k, v in fields.items() if k in allowed}
+    if not clean:
+        raise ValueError('No supported bulk fields were provided')
+    results = []
+    for iid in list(dict.fromkeys(_clip(x, 24) for x in ids))[:500]:
+        try:
+            results.append(update_item(iid, clean))
+        except ValueError:
+            continue
+    return {'updated': len(results), 'items': results}
+
+
+def similar_items(iid):
+    items = [i for i in lib()['items'] if i.get('type') in VISIBLE_TYPES]
+    source = next((i for i in items if i.get('id') == iid), None)
+    if not source:
+        raise ValueError('That title no longer exists')
+    source_genres = {str(g).casefold() for g in source.get('genres', [])}
+    out = []
+    for it in items:
+        if it['id'] == iid:
+            continue
+        shared = source_genres & {str(g).casefold() for g in it.get('genres', [])}
+        same_creator = bool(source.get('creator') and norm(source['creator']) == norm(it.get('creator', '')))
+        same_franchise = bool(source.get('franchise') and norm(source['franchise']) == norm(it.get('franchise', '')))
+        compatible = it['type'] == source['type'] or (it['type'] in ('anime','manga','manhwa','manhua') and source['type'] in ('anime','manga','manhwa','manhua'))
+        score = len(shared) * 3 + (4 if same_creator else 0) + (8 if same_franchise else 0) + (1 if compatible else 0)
+        if score:
+            out.append((score, it))
+    out.sort(key=lambda x: (-x[0], -(x[1].get('rating') or 0), x[1]['title'].casefold()))
+    return {'source': source, 'items': [dict(it, similarity=score) for score, it in out[:20]]}
+
+
+def franchise_items(franchise):
+    key = norm(franchise)
+    if not key:
+        raise ValueError('This title has no franchise name yet')
+    items = [i for i in lib()['items'] if i.get('type') in VISIBLE_TYPES and norm(i.get('franchise', '')) == key]
+    items.sort(key=lambda i: (i.get('year') is None, i.get('year') or 9999, i['title'].casefold()))
+    return {'franchise': franchise, 'items': items}
+
+
+def tier_list():
+    items = [i for i in lib()['items'] if i.get('type') in VISIBLE_TYPES and i.get('tier') in ('S','A','B','C','D','F')]
+    items.sort(key=lambda i: (('S','A','B','C','D','F').index(i['tier']), i['title'].casefold()))
+    return {'tiers': {t: [i for i in items if i['tier'] == t] for t in ('S','A','B','C','D','F')}}
+
+
+def yearly_recap(year=None):
+    year = int(year or time.localtime().tm_year)
+    if year < 2000 or year > 2200:
+        raise ValueError('Choose a valid year')
+    events = [e for e in lib().setdefault('activity', []) if str(e.get('date', '')).startswith(str(year) + '-')]
+    counts, titles, months, types = {}, {}, {}, {}
+    for e in events:
+        action = e.get('action', 'other')
+        counts[action] = counts.get(action, 0) + 1
+        title = e.get('title') or 'Unknown'
+        titles[title] = titles.get(title, 0) + 1
+        month = str(e.get('date', ''))[5:7]
+        if month.isdigit():
+            months[month] = months.get(month, 0) + 1
+        typ = e.get('type') or 'other'
+        types[typ] = types.get(typ, 0) + 1
+    return {'year': year, 'events': len(events), 'actions': counts,
+            'added': counts.get('added', 0), 'completed': sum(1 for e in events if e.get('action') == 'status' and ('Completed' in e.get('detail','') or 'Watched' in e.get('detail',''))),
+            'rewatches': counts.get('rewatch', 0), 'rated': counts.get('rated', 0),
+            'minutes': sum(int(e.get('minutes') or 0) for e in events), 'by_month': months, 'by_type': types,
+            'most_active_titles': sorted([{'title': k, 'events': v} for k,v in titles.items()], key=lambda x: (-x['events'], x['title']))[:10]}
+
+
+def character_database():
+    out = []
+    for it in lib()['items']:
+        if it.get('type') not in VISIBLE_TYPES:
+            continue
+        for name in it.get('characters', []):
+            out.append({'name': name, 'item_id': it['id'], 'title': it['title'], 'type': it['type'], 'cover': it.get('cover', '')})
+    out.sort(key=lambda x: (x['name'].casefold(), x['title'].casefold()))
+    return {'characters': out}
 
 
 # ================================================================== backup / restore
@@ -1490,8 +1612,22 @@ def handle(method, p, q, body, json_out, send):
                 ids = set(row.get('items') or [])
                 return json_out({'list': row, 'items': [i for i in query()['items'] if i['id'] in ids]})
             if r == 'random':
-                it = random_pick(g('group', 'all'), g('type', 'all'))
+                it = random_pick(g('group', 'all'), g('type', 'all'), g('genre'))
                 return json_out({'item': it})
+            if r == 'similar':
+                return json_out(similar_items(g('id')))
+            if r == 'franchise':
+                it = next((x for x in query()['items'] if x.get('id') == g('id')), None)
+                if not it or not it.get('franchise'): return json_out({'franchise': '', 'items': []})
+                return json_out(franchise_items(it['franchise']))
+            if r == 'watch_order':
+                return json_out(franchise_items(g('franchise')))
+            if r == 'tiers':
+                return json_out(tier_list())
+            if r == 'characters':
+                return json_out(character_database())
+            if r == 'yearly_recap':
+                return json_out(yearly_recap(g('year')))
             if r == 'recommendations':
                 return json_out(recommendations())
             if r == 'seasonal':
@@ -1528,6 +1664,8 @@ def handle(method, p, q, body, json_out, send):
                 dup = find_dup(d)
                 d['in_library'] = dup['id'] if dup else None
             return json_out({'items': res})
+        if r == 'bulk_update':
+            return json_out(bulk_update(body.get('ids'), body.get('fields')))
         if r == 'custom_list/create':
             return json_out({'list': custom_list_create(body.get('name'))})
         if r == 'custom_list/update':

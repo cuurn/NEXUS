@@ -38,6 +38,9 @@ function media(url, cls = '') {
   return `<img class="${cls} media" src="${esc(u)}${u.startsWith('/media/') ? '' : ''}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">`;
 }
 document.addEventListener('click', e => {
+  // Library selection checkboxes live inside clickable title rows; let the checkbox
+  // handle its own click/change instead of triggering the row's edit action.
+  if (e.target.closest('.md-select')) return;
   const t = e.target.closest('[data-x]');
   if (!t || !X[t.dataset.x]) return;
   e.preventDefault();
@@ -2787,11 +2790,16 @@ function hmHtml() {
     return '<span class="md-sy ok" title="In sync with AniList">✓ AniList</span>';
   }
   function itemCard(it) {
-    const p = it.progress || {}, pct = p.total ? Math.min(100, Math.round(p.cur * 100 / p.total)) : 0;
+    const p = it.progress || {};
+    // A movie is one complete unit: planned = 0/1, watched = 1/1.
+    const movie = it.type === 'movie';
+    const progressCur = movie ? (['Watched', 'Completed'].includes(it.status) ? 1 : 0) : (p.cur || 0);
+    const progressTotal = movie ? 1 : (p.total || 0);
+    const pct = progressTotal ? Math.min(100, Math.round(progressCur * 100 / progressTotal)) : 0;
     return `<div class="md-list-row md-library-row" data-x="mdopen" data-id="${esc(it.id)}"><input type="checkbox" class="md-select" data-xc="mdselect" data-id="${esc(it.id)}" ${MD.selected.includes(it.id) ? 'checked' : ''} aria-label="Select ${esc(it.title)}">
       <div class="md-row-title">${poster(it, 'sm')}<div class="md-row-name"><b title="${esc(it.title)}">${esc(it.title)}</b><span>${sub(it) || '&nbsp;'}</span></div></div>
       <div class="md-row-score">${it.rating ? `<span class="md-score">★ ${it.rating.toFixed ? it.rating.toFixed(1) : it.rating}</span>` : '<span class="md-muted">—</span>'}</div>
-      <div class="md-row-progress">${p.unit && (p.total || p.cur) ? `<span>${p.cur}${p.total ? ' / ' + p.total : ''}</span>${p.total ? `<i class="md-progress-track"><b style="width:${pct}%"></b></i>` : ''}` : '<span class="md-muted">—</span>'}</div>
+      <div class="md-row-progress">${(movie || p.unit) && (progressTotal || progressCur) ? `<span>${progressCur}${progressTotal ? ' / ' + progressTotal : ''}</span>${progressTotal ? `<i class="md-progress-track"><b style="width:${pct}%"></b></i>` : ''}` : '<span class="md-muted">—</span>'}</div>
       <div class="md-row-type">${TL1[it.type]}</div>
       <button class="md-star md-row-star${it.favorite ? ' on' : ''}" data-x="mdstar" data-id="${esc(it.id)}" title="${it.favorite ? 'Remove from Favorites' : 'Add to Favorites'}" aria-label="${it.favorite ? 'Remove from Favorites' : 'Add to Favorites'}">${it.favorite ? '★' : '☆'}</button>
       ${syncBadge(it) ? `<div class="md-row-sync">${syncBadge(it)}</div>` : ''}

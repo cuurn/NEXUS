@@ -18,6 +18,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, 'data')
 UA = 'NEXUS-hub/1.0 (personal media library)'
 AL_PACE = 0.7          # seconds between AniList writes (their limit is 90 requests a minute)
+_ANIME_TIME_CACHE = {}       # AniList episode counts and per-episode runtime, cached for 24 hours
+_ANIME_TIME_TTL = 24 * 60 * 60
 
 
 def LOG(*a):
@@ -115,10 +117,11 @@ def _save_json(path, obj):
 
 
 def reset_cache():
-    global _LIB, _CFG
+    global _LIB, _CFG, _ANIME_TIME_CACHE
     with LOCK:
         _LIB = None
         _CFG = None
+        _ANIME_TIME_CACHE = {}
 
 
 def lib():
@@ -642,9 +645,55 @@ def random_pick(group='all', typ='all', genre=''):
     return random.choice(items) if items else None
 
 
+def _anime_runtime_estimate(items):
+    """Estimate watched anime minutes from AniList's episode count and per-episode duration."""
+    ids = sorted({str((it.get('ids') or {}).get('anilist')) for it in items
+                  if it.get('type') == 'anime' and (it.get('ids') or {}).get('anilist')})
+    now = time.time()
+    missing = []
+    for mid in ids:
+        cached = _ANIME_TIME_CACHE.get(mid)
+        if not cached or now - cached.get('at', 0) >= _ANIME_TIME_TTL:
+            missing.append(mid)
+    # AniList accepts up to 50 IDs per Page request. No sign-in is needed for public media metadata.
+    for offset in range(0, len(missing), 50):
+        batch = missing[offset:offset + 50]
+        try:
+            data = _al('query($ids:[Int]){Page(page:1,perPage:50){media(id_in:$ids,type:ANIME){id episodes duration}}}',
+                       {'ids': [int(x) for x in batch]}, auth=False)
+            found = {}
+            for row in ((data.get('Page') or {}).get('media') or []):
+                mid = str(row.get('id'))
+                found[mid] = {'episodes': int(row.get('episodes') or 0),
+                              'duration': float(row.get('duration') or 0), 'at': now}
+            for mid in batch:
+                if mid in found:
+                    _ANIME_TIME_CACHE[mid] = found[mid]
+        except Exception as e:
+            LOG('media: AniList runtime lookup failed', e)
+    total = 0
+    known = 0
+    for it in items:
+        if it.get('type') != 'anime':
+            continue
+        mid = str((it.get('ids') or {}).get('anilist') or '')
+        meta = _ANIME_TIME_CACHE.get(mid)
+        if not meta or not meta.get('duration'):
+            continue
+        episodes = int(meta.get('episodes') or 0)
+        watched = int((it.get('progress') or {}).get('cur') or 0)
+        if it.get('status') == 'Completed' and watched <= 0:
+            watched = episodes
+        # A rewatch is an additional full viewing; the current progress is the active run.
+        watched += int(it.get('rewatches') or 0) * episodes
+        total += round(watched * meta['duration'])
+        known += 1
+    return {'minutes': total, 'titles': known}
+
+
 def statistics():
     items = [i for i in lib()['items'] if i.get('type') in VISIBLE_TYPES]
-    rated = [i['rating'] for i in items if i.get('rating') is not None]
+    rated = [i['rating'] for i in items if i['rating'] is not None]
     genres = {}
     for it in items:
         for g in it.get('genres') or []:
@@ -658,10 +707,17 @@ def statistics():
     for score in rated:
         key = '8–10' if score >= 8 else '6–8' if score >= 6 else '4–6' if score >= 4 else '2–4' if score >= 2 else '0–2'
         score_bins[key] += 1
+    anime_time = _anime_runtime_estimate(items)
+    manual_time = sum(int(i.get('time_spent_minutes') or 0) for i in items if i.get('type') != 'anime')
+    # For AniList-linked anime, calculated runtime replaces the old manually-entered estimate.
+    manual_time += sum(int(i.get('time_spent_minutes') or 0) for i in items
+                       if i.get('type') == 'anime' and not (i.get('ids') or {}).get('anilist'))
+    total_time = manual_time + anime_time['minutes']
     return {'total': len(items), 'by_type': {t: sum(1 for i in items if i['type'] == t) for t in VISIBLE_TYPES},
             'by_status': status_counts, 'favorites': sum(1 for i in items if i.get('favorite')),
             'rated': len(rated), 'average_rating': round(sum(rated) / len(rated), 2) if rated else None,
-            'score_distribution': score_bins, 'time_spent_minutes': sum(int(i.get('time_spent_minutes') or 0) for i in items),
+            'score_distribution': score_bins, 'time_spent_minutes': total_time,
+            'estimated_anime_minutes': anime_time['minutes'], 'estimated_anime_titles': anime_time['titles'],
             'tier_counts': {t: sum(1 for i in items if i.get('tier') == t) for t in ('S','A','B','C','D','F')},
             'rewatches': sum(int(i.get('rewatches') or 0) for i in items),
             'progress': {'episodes': sum(i['progress']['cur'] for i in items if i['progress']['unit'] == 'episodes'),

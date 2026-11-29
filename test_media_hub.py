@@ -177,7 +177,7 @@ class Library(Base):
         self.assertEqual([x['title'] for x in M.query(typ='favorites')['items']], ['Fav movie'])
 
     def test_backup_roundtrip(self):
-        M.add_item({'type': 'movie', 'title': 'Keep me', 'rating': 8, 'notes': 'n'})
+        M.add_item({'type': 'movie', 'title': 'Keep me', 'rating': 8, 'notes': 'n', 'favorite': True})
         data = json.loads(json.dumps(M.export_backup()))
         M.reset_cache()
         shutil.rmtree(self.tmp)

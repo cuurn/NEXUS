@@ -1010,6 +1010,16 @@ function bootSplash() {
   }, 150);
 }
 
+function syncFullscreenEdge() {
+  const nativeFullscreen = !!document.fullscreenElement || !!(window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches);
+  const f11Fullscreen = window.outerWidth >= screen.width - 2 && window.outerHeight >= screen.height - 2;
+  document.body.classList.toggle('nx-fullscreen', nativeFullscreen || f11Fullscreen);
+}
+window.addEventListener('resize', syncFullscreenEdge);
+document.addEventListener('fullscreenchange', syncFullscreenEdge);
+window.addEventListener('keydown', e => { if (e.key === 'F11') setTimeout(syncFullscreenEdge, 180); });
+syncFullscreenEdge();
+
 history.replaceState({ p: page }, '', '#' + page);
 $('.logo').innerHTML = logoSvg(36);
 if (new URLSearchParams(location.search).get('boot')) { bootSplash(); const u = new URL(location.href); u.searchParams.delete('boot'); history.replaceState({ p: page }, '', u.pathname + '?t=' + TOKEN + '#' + page); }

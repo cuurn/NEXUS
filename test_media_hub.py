@@ -188,17 +188,33 @@ class Library(Base):
         self.assertEqual({x['title'] for x in M.query()['items']}, {'Watching anime', 'Reading manga', 'Completed movie', 'Planned anime'})
         self.assertEqual(M.query()['counts']['favorites'], 0)
 
-    def test_status_group_aliases_and_legacy_audio_hidden(self):
-        M.add_item({'type': 'anime', 'title': 'Watching anime', 'status': 'Watching'})
-        M.add_item({'type': 'manga', 'title': 'Reading manga', 'status': 'Reading'})
-        M.add_item({'type': 'movie', 'title': 'Completed movie', 'status': 'Watched'})
-        M.add_item({'type': 'anime', 'title': 'Planned anime', 'status': 'Plan to Watch'})
-        M.add_item({'type': 'music', 'title': 'Legacy track', 'status': 'Listening', 'favorite': True})
-        self.assertEqual({x['title'] for x in M.query(status='Watching')['items']}, {'Watching anime', 'Reading manga'})
-        self.assertEqual([x['title'] for x in M.query(status='Completed')['items']], ['Completed movie'])
-        self.assertEqual([x['title'] for x in M.query(status='Planning')['items']], ['Planned anime'])
-        self.assertEqual({x['title'] for x in M.query()['items']}, {'Watching anime', 'Reading manga', 'Completed movie', 'Planned anime'})
-        self.assertEqual(M.query()['counts']['favorites'], 0)
+    def test_custom_lists_stats_calendar_random_and_rewatch(self):
+        anime = M.add_item({'type': 'anime', 'title': 'Active anime', 'status': 'Watching',
+                            'progress': {'cur': 7, 'total': 12}, 'genres': ['Action'], 'rating': 8.5})[0]
+        movie = M.add_item({'type': 'movie', 'title': 'Paused movie', 'status': 'Plan to Watch'})[0]
+        row = M.custom_list_create('Weekend picks')
+        M.custom_list_update(row['id'], item_id=anime['id'])
+        self.assertEqual(M.custom_list_update(row['id'])['items'], [anime['id']])
+        self.assertEqual(M.random_pick('watching')['id'], anime['id'])
+        self.assertIsNone(M.random_pick('paused'))
+        filtered = M.query(filters={'genre': 'action', 'year_from': 2020, 'rating_min': 8})
+        self.assertEqual([x['id'] for x in filtered['items']], [])
+        M.rewatch_item(anime['id'])
+        self.assertEqual((anime['rewatches'], anime['status'], anime['progress']['cur']), (1, 'Watching', 0))
+        stats = M.statistics()
+        self.assertEqual((stats['total'], stats['rewatches'], stats['favorites']), (2, 1, 0))
+        self.assertTrue(any(x['action'] == 'rewatch' for x in M.lib()['activity']))
+        M.custom_list_update(row['id'], item_id=anime['id'], remove=True)
+        self.assertEqual(M.custom_list_update(row['id'])['items'], [])
+
+    def test_activity_calendar_groups_events_by_day(self):
+        it = M.add_item({'type': 'movie', 'title': 'Calendar title'})[0]
+        M.update_item(it['id'], {'favorite': True, 'rating': 9})
+        month = M.now_iso()[:7]
+        activity = M.activity_calendar(month)
+        self.assertEqual(activity['month'], month)
+        self.assertTrue(activity['events'])
+        self.assertIn('favorite', [e['action'] for e in activity['events']])
 
     def test_backup_roundtrip(self):
         M.add_item({'type': 'movie', 'title': 'Keep me', 'rating': 8, 'notes': 'n', 'favorite': True})

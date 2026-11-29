@@ -3021,6 +3021,7 @@ function hmHtml() {
     if (['custom','insights'].includes(MD.tab) && !MD.customLists) setTimeout(loadCustomLists,0);
     if (MD.tab === 'insights' && !MD.stats) setTimeout(loadStats,0);
     if (MD.tab === 'discover' && !MD.stats) setTimeout(loadStats,0);
+    if (MD.tab === 'discover' && !MD.stats) setTimeout(loadStats,0);
     if (MD.tab === 'insights' && MD.insightTab === 'rankings' && !MD.rankings) setTimeout(loadRankings,0);
     if (MD.tab === 'insights' && MD.insightTab === 'recap' && !MD.recap) setTimeout(loadRecap,0);
     if (MD.tab === 'insights' && MD.insightTab === 'tiers' && !MD.tiers) setTimeout(loadTiers,0);
@@ -3037,8 +3038,8 @@ function hmHtml() {
   // ------------------------------------------------------------------ actions
   let qT = 0;
   Object.assign(X, {
-    mdtab: t => { MD.edit = null; MD.manual = null; MD.tab = t.dataset.v; if (MD.tab === 'connections') loadSt(); if (MD.tab === 'custom') loadCustomLists(); if (MD.tab === 'insights') { loadStats(); if ((MD.insightTab || 'stats') === 'calendar') loadActivity(); } if (MD.tab === 'discover' && MD.recs === null) loadRecs(); if (MD.tab === 'seasonal') loadSeasonal(); bump(); },
-    mdinsight: t => { MD.insightTab = t.dataset.v; if (MD.insightTab === 'calendar') loadActivity(); if (MD.insightTab === 'stats') loadStats(); if (MD.insightTab === 'rankings') loadRankings(); if (MD.insightTab === 'recap') loadRecap(); if (MD.insightTab === 'tiers') loadTiers(); if (MD.insightTab === 'characters') loadCharacters(); bump(); },
+    mdtab: t => { MD.edit = null; MD.manual = null; MD.tab = t.dataset.v; if (MD.tab === 'connections') loadSt(); if (MD.tab === 'custom') loadCustomLists(); if (MD.tab === 'insights') { loadStats(); if ((MD.insightTab || 'dashboard') === 'calendar') loadActivity(); } if (MD.tab === 'discover' && MD.recs === null) loadRecs(); if (MD.tab === 'seasonal') loadSeasonal(); bump(); },
+    mdinsight: t => { MD.insightTab = t.dataset.v; if (MD.insightTab === 'calendar') loadActivity(); if (MD.insightTab === 'stats' || MD.insightTab === 'dashboard') loadStats(); if (MD.insightTab === 'rankings') loadRankings(); if (MD.insightTab === 'recap') loadRecap(); if (MD.insightTab === 'tiers') loadTiers(); if (MD.insightTab === 'characters') loadCharacters(); bump(); },
     async mdapplyfilters() { MD.filters = { genre: val('mdf-genre'), year_from: val('mdf-from'), year_to: val('mdf-to'), rating_min: val('mdf-rating') }; await loadLib(); },
     async mdclearfilters() { MD.filters = { genre:'', year_from:'', year_to:'', rating_min:'' }; await loadLib(); },
     async mdlistcreate() { const name = await nxPrompt('Name your custom list:', '', 'Create custom list'); if (!name || !name.trim()) return; const r = await call('custom_list/create',{name}); if (r) { MD.customLists = null; await loadCustomLists(); MD.selectedList = r.list.id; await loadCustomItems(); } },

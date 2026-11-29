@@ -2730,7 +2730,7 @@ function hmHtml() {
   const MD = { v: 0, tab: 'library', lib: null, st: null, q: '', type: 'all', status: 'all', sort: 'recent', src: 'anilist', sq: '', res: null,
     busy: false, err: '', edit: null, manual: null, job: null, jobNote: '', loading: false,
     filters: { genre: '', year_from: '', year_to: '', rating_min: '' }, customLists: null, selectedList: '', customItems: [],
-    stats: null, activity: null, month: new Date().toISOString().slice(0, 7), random: null, recs: null, seasonal: null,
+    stats: null, activity: null, rankings: null, month: new Date().toISOString().slice(0, 7), random: null, recs: null, seasonal: null,
     seasonYear: new Date().getFullYear(), season: ['WINTER','SPRING','SUMMER','FALL'][Math.floor(new Date().getMonth()/3)] };
 
   const bump = () => { MD.v++; refresh(); };
@@ -2754,6 +2754,7 @@ function hmHtml() {
   async function loadCustomLists() { if (MD.customListsBusy) return; MD.customListsBusy = true; try { MD.customLists = (await getJ(API + 'custom_lists')).lists || []; if (!MD.selectedList && MD.customLists.length) MD.selectedList = MD.customLists[0].id; } catch (e) { MD.customLists = MD.customLists || []; } MD.customListsBusy = false; if (MD.tab === 'custom') loadCustomItems(); bump(); }
   async function loadCustomItems() { if (!MD.selectedList) { MD.customItems = []; bump(); return; } try { const r = await getJ(API + 'custom_list?id=' + encodeURIComponent(MD.selectedList)); MD.customItems = r.items || []; } catch (e) { MD.customItems = []; } bump(); }
   async function loadStats() { if (MD.statsBusy) return; MD.statsBusy = true; try { MD.stats = await getJ(API + 'stats'); } catch (e) { MD.stats = { error: true }; } MD.statsBusy = false; bump(); }
+  async function loadRankings() { if (MD.rankingsBusy) return; MD.rankingsBusy = true; try { MD.rankings = (await getJ(API + 'rankings')).items || []; } catch (e) { MD.rankings = []; } MD.rankingsBusy = false; bump(); }
   async function loadActivity() { if (MD.activityBusy) return; MD.activityBusy = true; try { MD.activity = await getJ(API + 'activity?month=' + encodeURIComponent(MD.month)); } catch (e) { MD.activity = { month: MD.month, days: {}, events: [] }; } MD.activityBusy = false; bump(); }
   async function loadRecs() { if (MD.recsBusy) return; MD.recsBusy = true; bump(); try { MD.recs = await getJ(API + 'recommendations'); } catch (e) { MD.recs = { items: [], note: 'Recommendations could not be loaded. Check your connection.' }; } MD.recsBusy = false; bump(); }
   async function loadSeasonal() { if (MD.seasonBusy) return; MD.seasonBusy = true; bump(); try { MD.seasonal = await getJ(API + `seasonal?year=${MD.seasonYear}&season=${MD.season}`); } catch (e) { MD.seasonal = { items: [], livechart_url: `https://www.livechart.me/${MD.season.toLowerCase()}-${MD.seasonYear}/tv`, error: true }; } MD.seasonBusy = false; bump(); }
@@ -2906,7 +2907,8 @@ function hmHtml() {
     return `<div class="md-tool-card"><div class="md-tool-head"><div><h2>Activity calendar</h2><p>Your NEXUS media activity, based on changes made in this library.</p></div><div class="row"><button class="btn sm" data-x="mdmonth" data-step="-1">←</button><b>${esc(MD.month)}</b><button class="btn sm" data-x="mdmonth" data-step="1">→</button></div></div><div class="md-calendar"><div class="md-cal-dayname">Mon</div><div class="md-cal-dayname">Tue</div><div class="md-cal-dayname">Wed</div><div class="md-cal-dayname">Thu</div><div class="md-cal-dayname">Fri</div><div class="md-cal-dayname">Sat</div><div class="md-cal-dayname">Sun</div>${grid}</div><h3 class="md-subhead">Recent activity</h3>${events || '<div class="md-empty">No activity recorded this month.</div>'}</div>`;
   }
   function rankingsHtml() {
-    const items = [...(MD.lib?.items || [])].filter(i=>i.rank).sort((a,b)=>a.rank-b.rank);
+    if (!MD.rankings) { setTimeout(loadRankings, 0); return '<div class="empty">Loading rankings…</div>'; }
+    const items = MD.rankings;
     return `<div class="md-tool-card"><div class="md-tool-head"><div><h2>Personal rankings</h2><p>Give titles a rank in their edit window. Lower numbers rank higher.</p></div><button class="btn sm" data-x="mdtab" data-v="library">Open library</button></div>${items.length ? `<div class="md-list">${items.map(i=>`<div class="md-list-row"><b>#${i.rank}</b><div class="md-row-title" data-x="mdopen" data-id="${esc(i.id)}">${poster(i,'sm')}<div class="md-row-name"><b>${esc(i.title)}</b><span>${TL1[i.type]}</span></div></div><span>${i.rating ? '★ '+i.rating : '—'}</span></div>`).join('')}</div>` : '<div class="md-empty">No ranked titles yet. Set a personal rank in any title’s edit window.</div>'}</div>`;
   }
   function insightsHtml() { return `<div class="md-subtabs">${xseg([['stats','Statistics'],['calendar','Activity calendar'],['rankings','Personal rankings']],MD.insightTab || 'stats','mdinsight')}</div>${(MD.insightTab || 'stats') === 'calendar' ? calendarHtml() : (MD.insightTab || 'stats') === 'rankings' ? rankingsHtml() : statsHtml()}`; }
@@ -3004,6 +3006,8 @@ function hmHtml() {
     if (!MD.st) setTimeout(loadSt, 0);
     if (['custom','insights'].includes(MD.tab) && !MD.customLists) setTimeout(loadCustomLists,0);
     if (MD.tab === 'insights' && !MD.stats) setTimeout(loadStats,0);
+    if (MD.tab === 'insights' && MD.insightTab === 'rankings' && !MD.rankings) setTimeout(loadRankings,0);
+    if (MD.tab === 'library' && !MD.customLists) setTimeout(loadCustomLists,0);
     if (MD.tab === 'insights' && (MD.insightTab || 'stats') === 'calendar' && !MD.activity) setTimeout(loadActivity,0);
     if (MD.tab === 'discover' && MD.recs === null && !MD.recsBusy) setTimeout(loadRecs,0);
     const tabs = xseg([['library', 'Library'], ['custom', 'Custom lists'], ['insights', 'Insights'], ['discover', 'Discover'], ['seasonal', 'Seasonal'], ['connections', 'Connections']], MD.tab, 'mdtab');
@@ -3016,7 +3020,7 @@ function hmHtml() {
   let qT = 0;
   Object.assign(X, {
     mdtab: t => { MD.edit = null; MD.manual = null; MD.tab = t.dataset.v; if (MD.tab === 'connections') loadSt(); if (MD.tab === 'custom') loadCustomLists(); if (MD.tab === 'insights') { loadStats(); if ((MD.insightTab || 'stats') === 'calendar') loadActivity(); } if (MD.tab === 'discover' && MD.recs === null) loadRecs(); if (MD.tab === 'seasonal') loadSeasonal(); bump(); },
-    mdinsight: t => { MD.insightTab = t.dataset.v; if (MD.insightTab === 'calendar') loadActivity(); if (MD.insightTab === 'stats') loadStats(); bump(); },
+    mdinsight: t => { MD.insightTab = t.dataset.v; if (MD.insightTab === 'calendar') loadActivity(); if (MD.insightTab === 'stats') loadStats(); if (MD.insightTab === 'rankings') loadRankings(); bump(); },
     async mdapplyfilters() { MD.filters = { genre: val('mdf-genre'), year_from: val('mdf-from'), year_to: val('mdf-to'), rating_min: val('mdf-rating') }; await loadLib(); },
     async mdclearfilters() { MD.filters = { genre:'', year_from:'', year_to:'', rating_min:'' }; await loadLib(); },
     async mdlistcreate() { const name = await nxPrompt('Name your custom list:', '', 'Create custom list'); if (!name || !name.trim()) return; const r = await call('custom_list/create',{name}); if (r) { MD.customLists = null; await loadCustomLists(); MD.selectedList = r.list.id; await loadCustomItems(); } },

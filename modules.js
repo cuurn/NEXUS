@@ -2767,7 +2767,7 @@ function hmHtml() {
   function itemCard(it) {
     const p = it.progress || {}, pct = p.total ? Math.min(100, Math.round(p.cur * 100 / p.total)) : 0;
     return `<div class="md-card" data-x="mdopen" data-id="${esc(it.id)}">
-      <div class="md-poster">${poster(it)}<span class="md-type">${TL1[it.type]}</span>${it.rating ? `<span class="md-rate">★ ${it.rating}</span>` : ''}</div>
+      <div class="md-poster">${poster(it)}<span class="md-type">${TL1[it.type]}</span><button class="md-star${it.favorite ? ' on' : ''}" data-x="mdstar" data-id="${esc(it.id)}" title="${it.favorite ? 'Remove from Favorites' : 'Add to Favorites'}" aria-label="${it.favorite ? 'Remove from Favorites' : 'Add to Favorites'}">${it.favorite ? '★' : '☆'}</button>${it.rating ? `<span class="md-rate">★ ${it.rating}</span>` : ''}</div>
       <div class="md-t"><b title="${esc(it.title)}">${esc(it.title)}</b><span>${sub(it) || '&nbsp;'}</span></div>
       <div class="md-meta"><span class="md-st ${stClass(it.status)}">${esc(it.status)}</span>${p.unit && (p.total || p.cur) ? `<span class="md-pg">${p.cur}${p.total ? '/' + p.total : ''}</span>` : ''}${syncBadge(it)}</div>
       ${p.total && it.status !== 'Plan to Watch' ? `<div class="md-bar"><i style="width:${pct}%"></i></div>` : ''}</div>`;
@@ -2788,15 +2788,17 @@ function hmHtml() {
     const L0 = MD.lib;
     if (!L0) return '<div class="empty">Loading your library...</div>';
     const c = L0.counts || {};
-    const chips = [['all', 'All', L0.total || 0], ...TYPES.filter(t => CORE.includes(t) || c[t] || MD.type === t).map(t => [t, TL[t], c[t] || 0])].map(([v, l, n]) => `<button class="md-chip${MD.type === v ? ' on' : ''}" data-x="mdtype" data-v="${v}">${l}<em>${n}</em></button>`).join('');
-    const sts = MD.type === 'all' ? STAT_ALL : STAT[MD.type];
+    const chips = [['all', 'All', L0.total || 0], ...TYPES.filter(t => CORE.includes(t) || c[t] || MD.type === t).map(t => [t, TL[t], c[t] || 0]), ['favorites', 'Favorites', c.favorites || 0]].map(([v, l, n]) => `<button class="md-chip${MD.type === v ? ' on' : ''}" data-x="mdtype" data-v="${v}">${v === 'favorites' ? '★ ' : ''}${l}<em>${n}</em></button>`).join('');
+    const sts = MD.type === 'all' || MD.type === 'favorites' ? STAT_ALL : STAT[MD.type];
     const bar = `<div class="md-bar2"><input class="md-q" data-xi="mdq" placeholder="Search titles, creators, notes, genres" value="${esc(MD.q)}">
       <select class="md-sel" data-xc="mdstatus"><option value="all">Any status</option>${sts.map(s => `<option${MD.status === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
       <select class="md-sel" data-xc="mdsort">${[['recent', 'Recently added'], ['title', 'Title A-Z'], ['rating', 'My rating'], ['release', 'Release year']].map(([v, l]) => `<option value="${v}"${MD.sort === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
       ${btn('Add manually', 'data-x="mdmanual"', 'pri sm')}</div><div class="md-chips">${chips}</div>`;
     if (L0.error) return bar + `<div class="card empty">${esc(L0.error)}</div>`;
-    if (!L0.items.length) return bar + `<div class="card empty">${L0.total ? 'Nothing matches that filter.' : 'Your library is empty. Use <b>Discover</b> to search anime, manga, manhwa, manhua, movies and TV, or bring in your AniList lists and IMDb exports from <b>Connections</b>.'}</div>`;
-    return bar + `<div class="md-grid">${L0.items.map(itemCard).join('')}</div>`;
+    const total = MD.type === 'favorites' ? (c.favorites || 0) : (L0.total || 0);
+    if (!L0.items.length) return bar + `<div class="card empty">${total ? 'Nothing matches that filter.' : MD.type === 'favorites' ? 'No favorites yet. Tap the star on any title to add it here.' : 'Your library is empty. Use <b>Discover</b> to search anime, manga, manhwa, manhua, movies and TV, or bring in your AniList lists and IMDb exports from <b>Connections</b>.'}</div>`;
+    const groups = sts.map(status => ({ status, items: L0.items.filter(it => it.status === status) })).filter(g => g.items.length);
+    return bar + `<div class="md-sections">${groups.map(g => `<section class="md-section"><div class="md-section-head"><h3>${esc(g.status)}</h3><span>${g.items.length}</span></div><div class="md-grid">${g.items.map(itemCard).join('')}</div></section>`).join('')}</div>`;
   }
 
   // ------------------------------------------------------------------ edit / manual modal
@@ -2822,7 +2824,7 @@ function hmHtml() {
           <label>Year<input id="mde-year" type="number" value="${it.year ?? ''}"></label><label>Link<input id="mde-url" value="${esc(it.url)}"></label>
           <label class="wide">Description<textarea id="mde-desc" rows="4">${esc(it.description)}</textarea></label></div></details>
       </div>
-      <div class="md-acts"><button class="btn pri" data-x="mdsave">Save</button><button class="btn" data-x="mdclose">Cancel</button><span style="flex:1"></span><button class="btn danger" data-x="mdremove">Remove</button></div>
+      <div class="md-acts"><button class="btn pri" data-x="mdsave">Save</button><button class="btn" data-x="mdclose">Cancel</button><span style="flex:1"></span><button class="btn" data-x="mdstar" data-id="${esc(it.id)}">${it.favorite ? '★ Favorited' : '☆ Add to Favorites'}</button><button class="btn danger" data-x="mdremove">Remove</button></div>
     </div></div>`;
   }
   function manualModal() {
@@ -2944,6 +2946,12 @@ function hmHtml() {
   Object.assign(X, {
     mdtab: t => { MD.tab = t.dataset.v; if (MD.tab === 'connections') loadSt(); bump(); },
     mdtype: t => { MD.type = t.dataset.v; MD.status = 'all'; loadLib(); },
+    async mdstar(t) {
+      const it = MD.lib && MD.lib.items.find(x => x.id === t.dataset.id);
+      if (!it) return;
+      const r = await call('update', { id: it.id, fields: { favorite: !it.favorite } });
+      if (r) { toast(r.item.favorite ? 'Added to Favorites' : 'Removed from Favorites'); await loadLib(); }
+    },
     mdq: t => { MD.q = t.value; clearTimeout(qT); qT = setTimeout(async () => { await loadLib(); const i = document.querySelector('[data-xi=mdq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); },
     mdstatus: t => { MD.status = t.value; loadLib(); },
     mdsort: t => { MD.sort = t.value; loadLib(); },
@@ -3287,6 +3295,7 @@ function hmHtml() {
 .md-caps b{display:block}.md-caps span{opacity:.65;display:block;line-height:1.4}
 .md-steps{margin:10px 0;padding-left:20px;font-size:12.5px;line-height:1.7}.md-steps code{background:#242424;padding:1px 6px;border-radius:6px;user-select:all}
 .md-log{list-style:none;margin:0;padding:0;font-size:12.5px}.md-log li{margin-bottom:10px}.md-log div{opacity:.8}
+.md-sections{display:flex;flex-direction:column;gap:24px}.md-section{min-width:0}.md-section-head{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:0 2px 9px;border-bottom:1px solid var(--line)}.md-section-head h3{margin:0;font-size:17px;font-weight:800;letter-spacing:-.02em}.md-section-head span{font-size:12px;color:var(--dim);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:2px 8px}.md-star{position:absolute;z-index:2;right:7px;top:7px;width:32px;height:32px;border:1px solid rgba(255,255,255,.16);border-radius:50%;background:rgba(8,10,16,.78);color:#c6cbd6;font-size:21px;line-height:1;cursor:pointer;display:grid;place-items:center;backdrop-filter:blur(8px)}.md-star:hover{border-color:var(--accent);color:var(--accent)}.md-star.on{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,transparent);text-shadow:0 0 10px color-mix(in srgb,var(--warn) 55%,transparent)}.md-chip.on{background:var(--accent);color:var(--bg)}.md-chip{background:var(--panel2);color:var(--text);border:1px solid var(--line)}.md-chip:hover{border-color:var(--accent)}
 .bad{color:#f87171}.warn{color:#fbbf24}`;
 })();
 

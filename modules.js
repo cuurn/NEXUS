@@ -3011,7 +3011,7 @@ function hmHtml() {
     if (MD.tab === 'insights' && (MD.insightTab || 'stats') === 'calendar' && !MD.activity) setTimeout(loadActivity,0);
     if (MD.tab === 'discover' && MD.recs === null && !MD.recsBusy) setTimeout(loadRecs,0);
     const tabs = xseg([['library', 'Library'], ['custom', 'Custom lists'], ['insights', 'Insights'], ['discover', 'Discover'], ['seasonal', 'Seasonal'], ['connections', 'Connections']], MD.tab, 'mdtab');
-    const body = MD.tab === 'discover' ? discHtml() : MD.tab === 'connections' ? connHtml() : MD.tab === 'custom' ? customHtml() : MD.tab === 'insights' ? insightsHtml() : MD.tab === 'seasonal' ? seasonalHtml() : libHtml();
+    const body = MD.tab === 'discover' ? discHtml() + discoverToolsHtml() : MD.tab === 'connections' ? connHtml() : MD.tab === 'custom' ? customHtml() : MD.tab === 'insights' ? insightsHtml() : MD.tab === 'seasonal' ? seasonalHtml() : libHtml();
     return head('Media Universe', 'Your anime, manga, movies and TV — organized, tracked and discovered.', tabs) + jobBanner() + body + editModal() + (MD.tab === 'library' ? manualModal() : '');
   }
 
@@ -3057,6 +3057,7 @@ function hmHtml() {
         MD.q = '';
         MD.type = 'all';
         MD.status = 'all';
+        MD.filters = { genre: '', year_from: '', year_to: '', rating_min: '' };
         await loadLib();
       }
       bump();
@@ -3093,6 +3094,7 @@ function hmHtml() {
         toast('Saved' + (AL.includes(it.type) && it.ids && it.ids.anilist && r.item.sync && r.item.sync.anilist && r.item.sync.anilist.error ? ' here; AniList will be retried' : ''));
         loadLib();
         loadSt();
+        MD.rankings = null;
       }
     },
 

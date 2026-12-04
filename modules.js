@@ -2241,6 +2241,7 @@ document.addEventListener('click', e => { if (e.target.closest && e.target.close
 const spMin = secs => { const m = Math.round((secs || 0) / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`; };
 const spMinN = secs => Math.round((secs || 0) / 60).toLocaleString();
 const LS = { d: null, t: 0, busy: false, wrap: false, rf: '' };
+const SY = { d: null, busy: false };
 LS.sort = Object.assign({ wa: 'time', ws: 'time', aa: 'time', as: 'time', sk: 'week' }, spLs('nx_ls_sort', {}));
 const lsSortOpts = [['time', 'Time played'], ['plays', 'Plays']];
 const lsHead = (title, k, opts) => `<div class="spx-ch"><h4>${title}</h4><span class="spx-chr"><span class="spx-tabs">${opts.map(([v, l]) => `<button class="${LS.sort[k] === v ? 'on' : ''}" data-x="lssort" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</span><button class="spx-rf${LS.rf === k ? ' busy' : ''}" data-x="lsrefresh" data-k="${k}" title="Reload the numbers">${ic('sprefresh')}</button></span></div>`;
@@ -2257,6 +2258,10 @@ X.lsrefresh = async t => {
   toast('Listening numbers reloaded');
 };
 const IN = { d: null, t: 0, busy: false, tab: 'keys', range: 'today' };
+async function syLoad() { if (SY.busy) return; SY.busy = true; try { SY.d = await getJ('/api/stats/spotify-yearly'); } catch (e) { toast('Could not load Wrapped counter: ' + e.message, true); } SY.busy = false; refresh(); }
+X.syreset = async () => { if (!await nxConfirm('Reset the Wrapped counter to zero? The current total will be saved so you can undo this reset.')) return; try { SY.d = await postJ('/api/stats/spotify-yearly', { action: 'reset' }); toast('Wrapped counter reset'); } catch (e) { toast(e.message, true); } refresh(); };
+X.syundo = async () => { if (!SY.d?.undoAvailable) return; try { SY.d = await postJ('/api/stats/spotify-yearly', { action: 'undo' }); toast('Latest reset undone'); } catch (e) { toast(e.message, true); } refresh(); };
+X.syrefresh = async () => { await syLoad(); toast('Wrapped counter updated'); };
 async function lsLoad() { if (LS.busy) return; LS.busy = true; try { LS.d = await getJ('/api/stats/listening'); LS.t = Date.now(); } catch (e) { LS.d = LS.d || { error: 'Couldn\'t load listening stats' }; } LS.busy = false; refresh(); if (LS.wrap) lsWrapSync(); }
 async function inLoad() { if (IN.busy) return; IN.busy = true; try { IN.d = await getJ('/api/stats/input'); IN.t = Date.now(); } catch (e) { IN.d = IN.d || { error: 'Couldn\'t load keyboard & mouse stats' }; } IN.busy = false; refresh(); }
 setInterval(() => {
@@ -2352,10 +2357,24 @@ function lsWrapHtml() {
 function lsHtml(s) {
   const on = !s.stats || s.stats.listen;
   const sw = `<span class="spx-sw">Recording ${sw0(on, 'data-cmd="do" data-name="stats_listen"')}</span>`;
-  const tabs = `<div class="spx-tabs"><button class="${LS.view === 'overview' ? 'on' : ''}" data-x="lsview" data-v="overview">Overview</button><button class="${LS.view === 'history' ? 'on' : ''}" data-x="lsview" data-v="history">History</button><button class="${LS.view === 'favorites' ? 'on' : ''}" data-x="lsview" data-v="favorites">Favorites</button></div>`;
+  const tabs = `<div class="spx-tabs"><button class="${LS.view === 'overview' ? 'on' : ''}" data-x="lsview" data-v="overview">Overview</button><button class="${LS.view === 'history' ? 'on' : ''}" data-x="lsview" data-v="history">History</button><button class="${LS.view === 'favorites' ? 'on' : ''}" data-x="lsview" data-v="favorites">Favorites</button><button data-x="lsview" data-v="yearly">Wrapped 2027</button></div>`;
   const head2 = `<div class="spx-sh"><div class="row" style="gap:16px"><h3>Your listening</h3>${tabs}</div><div class="row" style="gap:14px">${sw}<button class="spx-wbtn" data-x="lswrap">Your week, Wrapped ✦</button></div></div>`;
   if (LS.view === 'history') return `<div class="spx-stats">${head2}${lhHtml()}</div>`;
   if (LS.view === 'favorites') return `<div class="spx-stats">${head2}${spFavHtml(null)}</div>`;
+  if (LS.view === 'yearly') {
+    if (!SY.d) { setTimeout(syLoad, 0); return `<div class="spx-stats">${head2}<div class="spx-card">Loading Wrapped counter...</div></div>`; }
+    const since = SY.d.startedAt ? new Date(SY.d.startedAt).toLocaleString() : 'Not started';
+    return `<div class="spx-stats">${head2}<div class="spx-card" style="padding:24px;margin-bottom:16px">
+      <div class="lbl2">MANUAL LISTENING COUNTER</div>
+      <div style="font-size:clamp(34px,6vw,58px);font-weight:900;margin:10px 0">${(SY.d.hours || 0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})} <span style="font-size:20px">hours</span></div>
+      <div class="dim">Since ${esc(since)}</div>
+      <div class="dim" style="margin-top:8px">Separate from All time. Reset starts a new period; Undo restores the previous period.</div>
+      <div class="row" style="gap:10px;margin-top:20px;flex-wrap:wrap">
+        <button class="spx-wbtn" data-x="syreset">Refresh / reset counter</button>
+        <button class="spx-wbtn" style="background:#383838;color:#fff" data-x="syundo" ${SY.d.undoAvailable ? '' : 'disabled'}>Undo latest reset</button>
+        <button class="spx-wbtn" style="background:#383838;color:#fff" data-x="syrefresh">Refresh total</button>
+      </div></div><div class="dim">Stored locally in NEXUS. Current tracking source is the existing NEXUS Spotify playback detector.</div></div>`;
+  }
   if (!LS.d) { setTimeout(lsLoad, 0); return `<div class="spx-stats">${head2}<div class="spx-card">Loading stats...</div></div>`; }
   if (LS.d.error) return `<div class="spx-stats">${head2}<div class="spx-card">${esc(LS.d.error)}</div></div>`;
   const w = LS.d.week, t = LS.d.today, mx = Math.max(60, ...w.days.map(d => d.secs));

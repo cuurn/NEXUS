@@ -2516,7 +2516,7 @@ function lhHtml() {
   }
   return `${search}<div class="spx-card spx-hist" style="margin-top:14px">${html}</div>`;
 }
-X.lsview = t => { LS.view = t.dataset.v; refresh(); };
+X.lsview = t => { LS.view = t.dataset.v; if (LS.view === 'yearly') syLoad(); refresh(); };
 X.lhfav = t => {
   const song=t.dataset.song||'',artist=t.dataset.artist||'';if(!song||!artist)return;
   const key=(artist+'|'+song).toLowerCase(),idx=SPF.items.findIndex(x=>x.key===key&&x.cat==='Favorites');

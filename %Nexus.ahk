@@ -7335,8 +7335,11 @@ WebHostLayout() {
     DllCall("GetWindowRect", "Ptr", WebCh, "Ptr", wr), DllCall("GetWindowRect", "Ptr", WebHost.Hwnd, "Ptr", hr)
     nx := -o.l, ny := -o.t, nw := cw + o.l + o.r, nh := ch + o.t + o.b
     if NumGet(wr, 0, "Int") - NumGet(hr, 0, "Int") = nx && NumGet(wr, 4, "Int") - NumGet(hr, 4, "Int") = ny
-        && NumGet(wr, 8, "Int") - NumGet(wr, 0, "Int") = nw && NumGet(wr, 12, "Int") - NumGet(wr, 4, "Int") = nh
+        && NumGet(wr, 8, "Int") - NumGet(wr, 0, "Int") = nw && NumGet(wr, 12, "Int") - NumGet(wr, 4, "Int") = nh {
+        if SpWebHwnd && SpWebVisible
+            SpotifyWebLayout()
         return
+    }
     DllCall("SetWindowPos", "Ptr", WebCh, "Ptr", 0, "Int", nx, "Int", ny, "Int", nw, "Int", nh, "UInt", 0x14)   ; no z-order, no activate
     if SpWebHwnd && SpWebVisible
         SpotifyWebLayout()

@@ -100,6 +100,10 @@ def now():
     SP.now, SP.now_t = d, time.time()
     return d
 
+def web_now():
+    """Playback metadata from a Chromium media session; called only while the NEXUS Spotify browser exists."""
+    return _ask('webnow')
+
 
 def like():
     SP.now = None                      # next "now" reads the new state
@@ -535,6 +539,9 @@ def handle_get(h, p, q, json_out, send):
         return _media('GET', p, q, None, json_out, send)
     if p == '/api/spotify/now':
         json_out(now())
+        return True
+    if p == '/api/spotify/webnow':
+        json_out(web_now())
         return True
     if p == '/api/spotify/art':
         try:

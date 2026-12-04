@@ -190,6 +190,21 @@ function Get-Session {
     return $null
 }
 
+function Get-WebSession {
+    if (-not $script:mgr) {
+        $script:mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+    }
+    foreach ($s in $script:mgr.GetSessions()) {
+        if ($s.SourceAppUserModelId -notmatch '(?i)(chrome|msedge|brave)') { continue }
+        try {
+            if ($s.GetPlaybackInfo().PlaybackStatus -eq [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus]::Playing) {
+                return $s
+            }
+        } catch { }
+    }
+    return $null
+}
+
 # Spotify's "Now playing bar" (cached, found again if its window changes); $null when Spotify has no window
 function Get-Bar {
     $p = Get-Process Spotify -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
@@ -276,10 +291,10 @@ function Save-Art($props) {
     $script:artVer++
 }
 
-function Get-Now {
+function Get-Now([bool]$WebOnly = $false) {
     $run = [bool](Get-Process Spotify -ErrorAction SilentlyContinue)
     $s = $null
-    try { $s = Get-Session } catch { $script:mgr = $null }
+    try { $s = if ($WebOnly) { Get-WebSession } else { Get-Session } } catch { $script:mgr = $null }
     if (-not $s) { return @{ ok = 1; run = [int]$run; has = 0; vol = $(if ($run) { Get-Vol } else { $null }) } }
     $props = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
     $tl = $s.GetTimelineProperties()
@@ -427,6 +442,7 @@ while ($true) {
         else {
             switch ($cmd) {
                 'now'  { $o = Get-Now }
+                'webnow' { $o = Get-Now $true }
                 'like' { $o = Do-Like }
                 'link' { $o = Get-Links }
                 'shuffle' { $o = Do-Toggle 'shuffle' }

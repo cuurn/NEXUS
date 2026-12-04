@@ -6307,6 +6307,8 @@ WebCmd(o) {
             WebResizeWin(WebArg(o, "dir"))
         case "toast":
             Toast(WebArg(o, "title"), WebArg(o, "text"), Clr.ok)
+        case "spotify_web":
+            SpotifyWebToggle(WebArg(o, "open", 1) ? true : false)
         case "win_crop":
             WebSetInner(WebArg(o, "iw", 0), WebArg(o, "ih", 0))
         case "do":
@@ -7188,6 +7190,7 @@ WebChromeEdges(w) {
 }
 
 global WebHost := 0, WebCh := 0, WebEdge4 := 0, WebFrameOn := IniRead(INI, "Hub", "NoChromeBar", "1") = "1"
+global SpWebHwnd := 0, SpWebPid := 0, SpWebVisible := false, SpWebLaunching := false
 
 ; put Chrome inside NEXUS's own borderless window, with its title bar outside the edge
 WebAdopt(w, o) {
@@ -7233,6 +7236,87 @@ WebAdopt(w, o) {
     return true
 }
 
+SpotifyWebToggle(open := true) {
+    global WebHost, WebCh, WebEdge, SpWebHwnd, SpWebPid, SpWebVisible, SpWebLaunching
+    if !WebHost || !WebCh || !WebEdge
+        return Toast("NEXUS browser is not ready", "Open the hub first", Clr.warn)
+    if !open {
+        SpWebVisible := false
+        if SpWebHwnd && DllCall("IsWindow", "Ptr", SpWebHwnd)
+            DllCall("ShowWindow", "Ptr", SpWebHwnd, "Int", 0)
+        DllCall("ShowWindow", "Ptr", WebCh, "Int", 5)
+        WebHostFocus()
+        return
+    }
+    if SpWebHwnd && DllCall("IsWindow", "Ptr", SpWebHwnd) {
+        SpWebVisible := true
+        DllCall("ShowWindow", "Ptr", WebCh, "Int", 0)
+        SpotifyWebLayout()
+        DllCall("ShowWindow", "Ptr", SpWebHwnd, "Int", 5)
+        return
+    }
+    if SpWebLaunching
+        return
+    profile := EnvGet("LOCALAPPDATA") "\\NEXUS\\SpotifyWeb"
+    DirCreate(profile)
+    args := '--app="https://open.spotify.com/" --user-data-dir="' profile '" --disable-sync --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required'
+    try Run('"' WebEdge '" ' args, , "Hide", &SpWebPid)
+    catch as e {
+        SpWebPid := 0
+        return Toast("SPOTIFY WEB FAILED", e.Message, Clr.warn)
+    }
+    SpWebLaunching := true
+    SetTimer(SpotifyWebAdopt, -350)
+}
+
+SpotifyWebAdopt() {
+    global WebHost, WebCh, WebEdge, SpWebHwnd, SpWebPid, SpWebVisible, SpWebLaunching
+    static tries := 0
+    if !WebHost || !SpWebPid { SpWebLaunching := false, tries := 0; return }
+    SplitPath(WebEdge, &exe)
+    for h in WinGetList("ahk_exe " exe) {
+        try {
+            if WinGetPID(h) != SpWebPid
+                continue
+            SpWebHwnd := h
+            st := WinGetStyle(h)
+            WinSetStyle("+0x40000000 -0x80000000", h)
+            if !DllCall("SetParent", "Ptr", h, "Ptr", WebHost.Hwnd, "Ptr") {
+                WinSetStyle(st, h)
+                SpWebHwnd := 0
+                break
+            }
+            SpWebVisible := true, SpWebLaunching := false, tries := 0
+            DllCall("ShowWindow", "Ptr", WebCh, "Int", 0)
+            SpotifyWebLayout()
+            DllCall("ShowWindow", "Ptr", SpWebHwnd, "Int", 5)
+            NxLog("spotify web: hosted browser window inside NEXUS")
+            return
+        } catch {
+            ; the browser may still be creating its top-level window
+        }
+    }
+    if ++tries < 30
+        SetTimer(SpotifyWebAdopt, -300)
+    else {
+        tries := 0, SpWebLaunching := false
+        Toast("SPOTIFY WEB NOT HOSTED", "Browser opened separately; use it normally and close it when done", Clr.warn)
+    }
+}
+
+SpotifyWebLayout() {
+    global WebHost, SpWebHwnd
+    if !WebHost || !SpWebHwnd || !DllCall("IsWindow", "Ptr", SpWebHwnd)
+        return
+    rc := Buffer(16)
+    DllCall("GetClientRect", "Ptr", WebHost.Hwnd, "Ptr", rc)
+    w := NumGet(rc, 8, "Int"), h := NumGet(rc, 12, "Int")
+    DllCall("SetWindowPos", "Ptr", SpWebHwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", w, "Int", h, "UInt", 0x14)
+}
+
+#HotIf SpWebVisible
+^+F12::SpotifyWebToggle(false)
+#HotIf
 WebHostLayout() {
     if !WebHost || !WebCh
         return
@@ -7253,6 +7337,8 @@ WebHostLayout() {
         && NumGet(wr, 8, "Int") - NumGet(wr, 0, "Int") = nw && NumGet(wr, 12, "Int") - NumGet(wr, 4, "Int") = nh
         return
     DllCall("SetWindowPos", "Ptr", WebCh, "Ptr", 0, "Int", nx, "Int", ny, "Int", nw, "Int", nh, "UInt", 0x14)   ; no z-order, no activate
+    if SpWebHwnd && SpWebVisible
+        SpotifyWebLayout()
 }
 
 WebHostActivate(wp, lp, msg, hwnd) {
@@ -7282,7 +7368,14 @@ WebHostIcon() {
 }
 
 WebUnhost() {
-    global WebHost, WebCh
+    global WebHost, WebCh, SpWebHwnd, SpWebVisible, SpWebLaunching
+    if SpWebHwnd && DllCall("IsWindow", "Ptr", SpWebHwnd) {
+        DllCall("SetParent", "Ptr", SpWebHwnd, "Ptr", 0, "Ptr")
+        st := DllCall("GetWindowLongPtrW", "Ptr", SpWebHwnd, "Int", -16, "Ptr")
+        DllCall("SetWindowLongPtrW", "Ptr", SpWebHwnd, "Int", -16, "Ptr", (st & ~0x40000000) | 0x80000000)
+        DllCall("ShowWindow", "Ptr", SpWebHwnd, "Int", 5)
+    }
+    SpWebHwnd := 0, SpWebVisible := false, SpWebLaunching := false
     g := WebHost, c := WebCh, WebHost := 0, WebCh := 0
     if c && DllCall("IsWindow", "Ptr", c) {      ; Chrome still alive: give it back to Windows before the frame goes
         DllCall("SetParent", "Ptr", c, "Ptr", 0, "Ptr")

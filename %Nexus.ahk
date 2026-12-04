@@ -7273,7 +7273,11 @@ SpotifyWebToggle(open := true) {
 SpotifyWebAdopt() {
     global WebHost, WebCh, WebEdge, SpWebHwnd, SpWebPid, SpWebVisible, SpWebLaunching
     static tries := 0
-    if !WebHost || !SpWebPid { SpWebLaunching := false, tries := 0; return }
+    if !WebHost || !SpWebPid {
+        SpWebLaunching := false
+        tries := 0
+        return
+    }
     SplitPath(WebEdge, &exe)
     for h in WinGetList("ahk_exe " exe) {
         try {

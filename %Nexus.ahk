@@ -10152,11 +10152,32 @@ LsTodaySecs() {
     return t
 }
 
+SpotWebState() {
+    global WebPort, WebToken
+    try {
+        r := ComObject("WinHttp.WinHttpRequest.5.1")
+        r.SetTimeouts(250, 250, 1200, 1200)
+        r.Open("GET", "http://127.0.0.1:" WebPort "/api/spotify/webnow", false)
+        r.SetRequestHeader("X-Nexus-Token", WebToken)
+        r.Send()
+        if r.Status != 200
+            return Map("run", 0, "playing", 0, "artist", "", "song", "")
+        j := JsonParse(r.ResponseText)
+        return Map("run", j.Has("has") && j["has"] ? 1 : 0, "playing", j.Has("playing") ? j["playing"] : 0,
+            "artist", j.Has("artist") ? j["artist"] : "", "song", j.Has("title") ? j["title"] : "")
+    } catch {
+        return Map("run", 0, "playing", 0, "artist", "", "song", "")
+    }
+}
+
 LsTick() {
     global LsLastKey, LsLastTick, StatsDirty
     if !LsOn
         return
     s := SpotState()
+    ; If the desktop app is idle, fall back to the dedicated NEXUS Spotify Web window.
+    if (!s["run"] || !s["playing"]) && SpWebHwnd && DllCall("IsWindow", "Ptr", SpWebHwnd)
+        s := SpotWebState()
     if !s["run"] || !s["playing"] || s["song"] = "" {
         LsLastTick := 0                       ; paused: the next playing tick starts fresh
         return

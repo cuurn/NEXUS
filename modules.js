@@ -2357,10 +2357,16 @@ function lsWrapHtml() {
 function lsHtml(s) {
   const on = !s.stats || s.stats.listen;
   const sw = `<span class="spx-sw">Recording ${sw0(on, 'data-cmd="do" data-name="stats_listen"')}</span>`;
-  const tabs = `<div class="spx-tabs"><button class="${LS.view === 'overview' ? 'on' : ''}" data-x="lsview" data-v="overview">Overview</button><button class="${LS.view === 'history' ? 'on' : ''}" data-x="lsview" data-v="history">History</button><button class="${LS.view === 'favorites' ? 'on' : ''}" data-x="lsview" data-v="favorites">Favorites</button><button data-x="lsview" data-v="yearly">Wrapped 2027</button></div>`;
+  const tabs = `<div class="spx-tabs"><button class="${LS.view === 'overview' ? 'on' : ''}" data-x="lsview" data-v="overview">Overview</button><button class="${LS.view === 'history' ? 'on' : ''}" data-x="lsview" data-v="history">History</button><button class="${LS.view === 'favorites' ? 'on' : ''}" data-x="lsview" data-v="favorites">Favorites</button><button data-x="lsview" data-v="yearly">Wrapped 2027</button><button data-x="lsview" data-v="web">Web Player</button></div>`;
   const head2 = `<div class="spx-sh"><div class="row" style="gap:16px"><h3>Your listening</h3>${tabs}</div><div class="row" style="gap:14px">${sw}<button class="spx-wbtn" data-x="lswrap">Your week, Wrapped ✦</button></div></div>`;
   if (LS.view === 'history') return `<div class="spx-stats">${head2}${lhHtml()}</div>`;
   if (LS.view === 'favorites') return `<div class="spx-stats">${head2}${spFavHtml(null)}</div>`;
+  if (LS.view === 'web') return `<div class="spx-stats">${head2}<div class="spx-card" style="padding:24px">
+    <h3 style="margin-top:0">Spotify Web Player</h3>
+    <p class="dim">This opens the real Spotify website in a browser surface hosted inside the NEXUS window. Sign in there normally.</p>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><button class="spx-wbtn" data-x="spwebopen">Open Spotify Web</button><button class="spx-wbtn" style="background:#383838;color:#fff" data-x="spwebback">Back to Overview</button></div>
+    <p class="dim" style="margin-top:14px">When the player is open, press Ctrl + Shift + F12 to return to NEXUS.</p>
+  </div></div>`;
   if (LS.view === 'yearly') {
     if (!SY.d) { setTimeout(syLoad, 0); return `<div class="spx-stats">${head2}<div class="spx-card">Loading Wrapped counter...</div></div>`; }
     const since = SY.d.startedAt ? new Date(SY.d.startedAt).toLocaleString() : 'Not started';
@@ -2516,7 +2522,9 @@ function lhHtml() {
   }
   return `${search}<div class="spx-card spx-hist" style="margin-top:14px">${html}</div>`;
 }
-X.lsview = t => { LS.view = t.dataset.v; if (LS.view === 'yearly') syLoad(); refresh(); };
+X.lsview = t => { LS.view = t.dataset.v; if (LS.view === 'yearly') syLoad(); if (LS.view === 'web') postJ('/api/cmd', { cmd: 'spotify_web', open: 1 }).catch(e => toast(e.message, true)); refresh(); };
+X.spwebopen = async () => { try { await postJ('/api/cmd', { cmd: 'spotify_web', open: 1 }); } catch (e) { toast(e.message, true); } };
+X.spwebback = async () => { try { await postJ('/api/cmd', { cmd: 'spotify_web', open: 0 }); } catch (e) { toast(e.message, true); } LS.view = 'overview'; refresh(); };
 X.lhfav = t => {
   const song=t.dataset.song||'',artist=t.dataset.artist||'';if(!song||!artist)return;
   const key=(artist+'|'+song).toLowerCase(),idx=SPF.items.findIndex(x=>x.key===key&&x.cat==='Favorites');

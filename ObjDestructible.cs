@@ -128,6 +128,8 @@ public class ObjDestructible : MonoBehaviour
         if (meshCollider == null) meshCollider = gameObject.AddComponent<MeshCollider>();
         meshCollider.convex = false;
         RebuildMainMesh();
+        // The same MeshRenderer now draws the generated voxel mesh, so it must be enabled.
+        if (sourceRenderer != null) sourceRenderer.enabled = true;
         ready = true;
 
         Debug.Log("Voxelized " + source.name + ": " + filled + " voxels, mass " +

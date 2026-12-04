@@ -6,7 +6,7 @@ NEXUS writes one file per day into data/stats (see the STATS section in %Nexus.a
 This module only reads them and adds them up. Standard library only.
 """
 import datetime as dt
-import os
+import json, os
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 STATS = os.path.join(ROOT, 'data', 'stats')

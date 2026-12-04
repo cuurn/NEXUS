@@ -2373,7 +2373,7 @@ function lsHtml(s) {
         <button class="spx-wbtn" data-x="syreset">Refresh / reset counter</button>
         <button class="spx-wbtn" style="background:#383838;color:#fff" data-x="syundo" ${SY.d.undoAvailable ? '' : 'disabled'}>Undo latest reset</button>
         <button class="spx-wbtn" style="background:#383838;color:#fff" data-x="syrefresh">Refresh total</button>
-      </div></div><div class="dim">Stored locally in NEXUS. Current tracking source is the existing NEXUS Spotify playback detector.</div></div>`;
+      </div></div><div class="dim">Stored locally in NEXUS. Right now this counts Spotify desktop-app playback only; Spotify Web playback is not included yet.</div></div>`;
   }
   if (!LS.d) { setTimeout(lsLoad, 0); return `<div class="spx-stats">${head2}<div class="spx-card">Loading stats...</div></div>`; }
   if (LS.d.error) return `<div class="spx-stats">${head2}<div class="spx-card">${esc(LS.d.error)}</div></div>`;

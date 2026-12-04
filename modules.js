@@ -2363,7 +2363,7 @@ function lsHtml(s) {
   if (LS.view === 'favorites') return `<div class="spx-stats">${head2}${spFavHtml(null)}</div>`;
   if (LS.view === 'web') return `<div class="spx-stats">${head2}<div class="spx-card" style="padding:24px">
     <h3 style="margin-top:0">Spotify Web Player</h3>
-    <p class="dim">This opens the real Spotify website in a browser surface hosted inside the NEXUS window. Sign in there normally.</p>
+    <p class="dim">This opens the real Spotify website in a browser surface hosted inside the NEXUS window. Sign in there normally. Spotify Web requires internet and does not support offline downloads; offline listening must use the Spotify desktop app, which NEXUS also tracks.</p>
     <div class="row" style="gap:10px;flex-wrap:wrap"><button class="spx-wbtn" data-x="spwebopen">Open Spotify Web</button><button class="spx-wbtn" style="background:#383838;color:#fff" data-x="spwebback">Back to Overview</button></div>
     <p class="dim" style="margin-top:14px">When the player is open, press Ctrl + Shift + F12 to return to NEXUS.</p>
   </div></div>`;

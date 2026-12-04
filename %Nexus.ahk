@@ -7257,7 +7257,7 @@ SpotifyWebToggle(open := true) {
     }
     if SpWebLaunching
         return
-    profile := EnvGet("LOCALAPPDATA") "\\NEXUS\\SpotifyWeb"
+    profile := EnvGet("LOCALAPPDATA") "\NEXUS\SpotifyWeb"
     DirCreate(profile)
     args := '--app="https://open.spotify.com/" --user-data-dir="' profile '" --disable-sync --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required'
     try Run('"' WebEdge '" ' args, , "Hide", &SpWebPid)

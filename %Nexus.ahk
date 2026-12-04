@@ -7279,13 +7279,19 @@ SpotifyWebAdopt() {
             if WinGetPID(h) != SpWebPid
                 continue
             SpWebHwnd := h
+            oldCtx := DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr")
+            try DllCall("SetThreadDpiHostingBehavior", "Int", 1)
             st := WinGetStyle(h)
             WinSetStyle("+0x40000000 -0x80000000", h)
             if !DllCall("SetParent", "Ptr", h, "Ptr", WebHost.Hwnd, "Ptr") {
                 WinSetStyle(st, h)
+                if oldCtx
+                    DllCall("SetThreadDpiAwarenessContext", "Ptr", oldCtx, "Ptr")
                 SpWebHwnd := 0
                 break
             }
+            if oldCtx
+                DllCall("SetThreadDpiAwarenessContext", "Ptr", oldCtx, "Ptr")
             SpWebVisible := true, SpWebLaunching := false, tries := 0
             DllCall("ShowWindow", "Ptr", WebCh, "Int", 0)
             SpotifyWebLayout()

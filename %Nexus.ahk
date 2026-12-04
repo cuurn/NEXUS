@@ -7190,7 +7190,7 @@ WebChromeEdges(w) {
 }
 
 global WebHost := 0, WebCh := 0, WebEdge4 := 0, WebFrameOn := IniRead(INI, "Hub", "NoChromeBar", "1") = "1"
-global SpWebHwnd := 0, SpWebPid := 0, SpWebVisible := false, SpWebLaunching := false
+global SpWebHwnd := 0, SpWebPid := 0, SpWebOrigStyle := 0, SpWebVisible := false, SpWebLaunching := false
 
 ; put Chrome inside NEXUS's own borderless window, with its title bar outside the edge
 WebAdopt(w, o) {
@@ -7237,7 +7237,7 @@ WebAdopt(w, o) {
 }
 
 SpotifyWebToggle(open := true) {
-    global WebHost, WebCh, WebEdge, SpWebHwnd, SpWebPid, SpWebVisible, SpWebLaunching
+    global WebHost, WebCh, WebEdge, SpWebHwnd, SpWebPid, SpWebOrigStyle, SpWebVisible, SpWebLaunching
     if !WebHost || !WebCh || !WebEdge
         return Toast("NEXUS browser is not ready", "Open the hub first", Clr.warn)
     if !open {
@@ -7283,10 +7283,11 @@ SpotifyWebAdopt() {
             DllCall("ShowWindow", "Ptr", h, "Int", 0)
             oldCtx := DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr")
             try DllCall("SetThreadDpiHostingBehavior", "Int", 1)
-            st := WinGetStyle(h)
-            WinSetStyle("+0x40000000 -0x80000000", h)
+            SpWebOrigStyle := WinGetStyle(h)
+            WinSetStyle("+0x40000000 -0x80C40000", h) ; child window without caption/border
             if !DllCall("SetParent", "Ptr", h, "Ptr", WebHost.Hwnd, "Ptr") {
-                WinSetStyle(st, h)
+                WinSetStyle(SpWebOrigStyle, h)
+                SpWebOrigStyle := 0
                 DllCall("ShowWindow", "Ptr", h, "Int", 5)
                 if oldCtx
                     DllCall("SetThreadDpiAwarenessContext", "Ptr", oldCtx, "Ptr")
@@ -7382,14 +7383,18 @@ WebHostIcon() {
 }
 
 WebUnhost() {
-    global WebHost, WebCh, SpWebHwnd, SpWebVisible, SpWebLaunching
+    global WebHost, WebCh, SpWebHwnd, SpWebOrigStyle, SpWebVisible, SpWebLaunching
     if SpWebHwnd && DllCall("IsWindow", "Ptr", SpWebHwnd) {
         DllCall("SetParent", "Ptr", SpWebHwnd, "Ptr", 0, "Ptr")
-        st := DllCall("GetWindowLongPtrW", "Ptr", SpWebHwnd, "Int", -16, "Ptr")
-        DllCall("SetWindowLongPtrW", "Ptr", SpWebHwnd, "Int", -16, "Ptr", (st & ~0x40000000) | 0x80000000)
+        if SpWebOrigStyle
+            WinSetStyle(SpWebOrigStyle, SpWebHwnd)
+        else {
+            st := DllCall("GetWindowLongPtrW", "Ptr", SpWebHwnd, "Int", -16, "Ptr")
+            DllCall("SetWindowLongPtrW", "Ptr", SpWebHwnd, "Int", -16, "Ptr", (st & ~0x40000000) | 0x80000000)
+        }
         DllCall("ShowWindow", "Ptr", SpWebHwnd, "Int", 5)
     }
-    SpWebHwnd := 0, SpWebVisible := false, SpWebLaunching := false
+    SpWebHwnd := 0, SpWebOrigStyle := 0, SpWebVisible := false, SpWebLaunching := false
     g := WebHost, c := WebCh, WebHost := 0, WebCh := 0
     if c && DllCall("IsWindow", "Ptr", c) {      ; Chrome still alive: give it back to Windows before the frame goes
         DllCall("SetParent", "Ptr", c, "Ptr", 0, "Ptr")

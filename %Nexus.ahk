@@ -7280,6 +7280,7 @@ SpotifyWebAdopt() {
             if WinGetPID(h) != SpWebPid
                 continue
             SpWebHwnd := h
+            DllCall("ShowWindow", "Ptr", h, "Int", 0)
             oldCtx := DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr")
             try DllCall("SetThreadDpiHostingBehavior", "Int", 1)
             st := WinGetStyle(h)

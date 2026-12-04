@@ -197,7 +197,9 @@ function Get-WebSession {
     foreach ($s in $script:mgr.GetSessions()) {
         if ($s.SourceAppUserModelId -notmatch '(?i)(chrome|msedge|microsoftedge|brave)') { continue }
         try {
-            if ($s.GetPlaybackInfo().PlaybackStatus -eq [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus]::Playing) {
+            if ($s.GetPlaybackInfo().PlaybackStatus -ne [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus]::Playing) { continue }
+            $props = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+            if (-not [string]::IsNullOrWhiteSpace($props.Title) -and -not [string]::IsNullOrWhiteSpace($props.Artist)) {
                 return $s
             }
         } catch { }

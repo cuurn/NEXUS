@@ -2445,7 +2445,7 @@ X.lscopy = async () => {
     key: s => sp.key(s) + '|ls' + LS.t + JSON.stringify(s.stats || {}),
     html: s => {
       const base = sp.html(s), i = base.lastIndexOf('</div>');
-      if (!spNowData(s).run || i < 0) return base;
+      if (i < 0) return base;
       return base.slice(0, i) + lsHtml(s) + base.slice(i);
     }
   };

@@ -10171,7 +10171,7 @@ SpotWebState() {
 }
 
 LsTick() {
-    global LsLastKey, LsLastTick, StatsDirty
+    global LsLastKey, LsLastTick, StatsDirty, SpWebHwnd
     if !LsOn
         return
     s := SpotState()

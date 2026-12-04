@@ -25,7 +25,8 @@ public class ObjDestructible : MonoBehaviour
     public float fragmentExplosionRadius = 2f;
 
     [Header("Damage")]
-    [Min(0.01f)] public float defaultDamageRadius = 0.35f;
+    [Min(0.01f)] public float defaultDamageRadius = 0.45f;
+    [Min(0f)] public float removalRadius = 0.12f;
 
     private byte[,,] cells;
     private Vector3 gridOrigin;
@@ -175,24 +176,29 @@ public class ObjDestructible : MonoBehaviour
         Vector3 localPoint = transform.InverseTransformPoint(worldPoint);
         float localRadius = radius / Mathf.Max(0.0001f, MaxAbsScale(transform.lossyScale));
         Vector3 gridPoint = (localPoint - gridOrigin) / voxelSize;
-        float r = Mathf.Max(0.5f, localRadius / voxelSize);
-        int ir = Mathf.CeilToInt(r);
-        Vector3 center = gridPoint - Vector3.one * 0.5f;
-        int removed = 0;
+        // The break radius detaches a small area; only the inner removal radius is deleted.
+        float breakR = Mathf.Max(0.5f, localRadius / voxelSize);
+        float deleteR = Mathf.Max(0f, (removalRadius / Mathf.Max(0.0001f, MaxAbsScale(transform.lossyScale))) / voxelSize);
+        int ir = Mathf.CeilToInt(breakR);
+        byte[,,] detachedCells = new byte[sx,sy,sz];
+        int affected = 0;
 
-        for (int x = Mathf.Max(0, Mathf.FloorToInt(center.x)-ir); x <= Mathf.Min(sx-1, Mathf.CeilToInt(center.x)+ir); x++)
-        for (int y = Mathf.Max(0, Mathf.FloorToInt(center.y)-ir); y <= Mathf.Min(sy-1, Mathf.CeilToInt(center.y)+ir); y++)
-        for (int z = Mathf.Max(0, Mathf.FloorToInt(center.z)-ir); z <= Mathf.Min(sz-1, Mathf.CeilToInt(center.z)+ir); z++) {
+        for (int x = Mathf.Max(0, Mathf.FloorToInt(gridPoint.x)-ir); x <= Mathf.Min(sx-1, Mathf.CeilToInt(gridPoint.x)+ir); x++)
+        for (int y = Mathf.Max(0, Mathf.FloorToInt(gridPoint.y)-ir); y <= Mathf.Min(sy-1, Mathf.CeilToInt(gridPoint.y)+ir); y++)
+        for (int z = Mathf.Max(0, Mathf.FloorToInt(gridPoint.z)-ir); z <= Mathf.Min(sz-1, Mathf.CeilToInt(gridPoint.z)+ir); z++) {
             if (cells[x,y,z] == 0) continue;
-            Vector3 c = new Vector3(x+0.5f, y+0.5f, z+0.5f);
-            if ((c - gridPoint).sqrMagnitude <= r*r) {
-                cells[x,y,z] = 0;
-                removed++;
-            }
+            Vector3 cellCenter = new Vector3(x+0.5f, y+0.5f, z+0.5f);
+            float distanceSq = (cellCenter - gridPoint).sqrMagnitude;
+            if (distanceSq > breakR * breakR) continue;
+
+            cells[x,y,z] = 0;
+            affected++;
+            if (distanceSq > deleteR * deleteR)
+                detachedCells[x,y,z] = 1;
         }
 
-        if (removed == 0) return;
-        RebuildAfterDamage(worldPoint, radius);
+        if (affected == 0) return;
+        RebuildAfterDamage(worldPoint, radius, detachedCells);
     }
 
     public void DamageAtWorldPosition(Vector3 worldPoint)
@@ -200,9 +206,17 @@ public class ObjDestructible : MonoBehaviour
         DamageAtWorldPosition(worldPoint, defaultDamageRadius);
     }
 
-    private void RebuildAfterDamage(Vector3 hitPoint, float hitRadius)
+    private void RebuildAfterDamage(Vector3 hitPoint, float hitRadius, byte[,,] detachedCells)
     {
-        List<List<Vector3Int>> components = FindComponents();
+        // First spawn the loose material from the impact zone. The tiny inner core was deleted.
+        List<List<Vector3Int>> looseParts = FindComponents(detachedCells);
+        foreach (List<Vector3Int> part in looseParts) {
+            if (part.Count >= minimumFragmentVoxels)
+                SpawnFragment(part, hitPoint, hitRadius);
+        }
+
+        // Then check whether the remaining structure has any naturally disconnected sections.
+        List<List<Vector3Int>> components = FindComponents(cells);
         if (components.Count == 0) {
             Destroy(gameObject);
             return;
@@ -212,45 +226,46 @@ public class ObjDestructible : MonoBehaviour
         List<Vector3Int> main = components[0];
         byte[,,] mainCells = new byte[sx,sy,sz];
         foreach (Vector3Int p in main) mainCells[p.x,p.y,p.z] = 1;
-
-        Mesh mainMesh = BuildVoxelMesh(mainCells, Vector3.zero);
-        SetMainMesh(mainMesh);
+        SetMainMesh(BuildVoxelMesh(mainCells, Vector3.zero));
         if (body != null) body.mass = Mathf.Max(0.01f, main.Count * massPerVoxel);
 
         for (int i = 1; i < components.Count; i++) {
-            List<Vector3Int> part = components[i];
-            if (part.Count < minimumFragmentVoxels) continue;
-
-            Vector3 centroid = Vector3.zero;
-            foreach (Vector3Int p in part) centroid += CellCenter(p.x,p.y,p.z);
-            centroid /= part.Count;
-
-            byte[,,] partCells = new byte[sx,sy,sz];
-            foreach (Vector3Int p in part) partCells[p.x,p.y,p.z] = 1;
-            Mesh fragmentMesh = BuildVoxelMesh(partCells, centroid);
-            if (fragmentMesh.vertexCount == 0) continue;
-
-            GameObject fragment = new GameObject("Voxel Fragment (" + part.Count + ")");
-            fragment.transform.SetPositionAndRotation(transform.TransformPoint(centroid), transform.rotation);
-            fragment.transform.localScale = transform.lossyScale;
-            fragment.AddComponent<MeshFilter>().sharedMesh = fragmentMesh;
-            MeshRenderer renderer = fragment.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = GetVoxelMaterial();
-
-            VoxelChunk chunk = fragment.AddComponent<VoxelChunk>();
-            chunk.Initialize(part.Count, massPerVoxel, hitPoint,
-                fragmentExplosionForce, Mathf.Max(fragmentExplosionRadius, hitRadius * 2f));
+            if (components[i].Count >= minimumFragmentVoxels)
+                SpawnFragment(components[i], hitPoint, hitRadius);
         }
     }
 
-    private List<List<Vector3Int>> FindComponents()
+    private void SpawnFragment(List<Vector3Int> part, Vector3 hitPoint, float hitRadius)
+    {
+        Vector3 centroid = Vector3.zero;
+        foreach (Vector3Int p in part) centroid += CellCenter(p.x,p.y,p.z);
+        centroid /= part.Count;
+
+        byte[,,] partCells = new byte[sx,sy,sz];
+        foreach (Vector3Int p in part) partCells[p.x,p.y,p.z] = 1;
+        Mesh fragmentMesh = BuildVoxelMesh(partCells, centroid);
+        if (fragmentMesh.vertexCount == 0) return;
+
+        GameObject fragment = new GameObject("Voxel Fragment (" + part.Count + ")");
+        fragment.transform.SetPositionAndRotation(transform.TransformPoint(centroid), transform.rotation);
+        fragment.transform.localScale = transform.lossyScale;
+        fragment.AddComponent<MeshFilter>().sharedMesh = fragmentMesh;
+        MeshRenderer renderer = fragment.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = GetVoxelMaterial();
+
+        VoxelChunk chunk = fragment.AddComponent<VoxelChunk>();
+        chunk.Initialize(part.Count, massPerVoxel, hitPoint,
+            fragmentExplosionForce, Mathf.Max(fragmentExplosionRadius, hitRadius * 2f));
+    }
+
+    private List<List<Vector3Int>> FindComponents(byte[,,] sourceCells)
     {
         bool[,,] seen = new bool[sx,sy,sz];
         List<List<Vector3Int>> result = new List<List<Vector3Int>>();
         for (int x=0; x<sx; x++)
         for (int y=0; y<sy; y++)
         for (int z=0; z<sz; z++) {
-            if (cells[x,y,z] == 0 || seen[x,y,z]) continue;
+            if (sourceCells[x,y,z] == 0 || seen[x,y,z]) continue;
             List<Vector3Int> component = new List<Vector3Int>();
             Queue<Vector3Int> queue = new Queue<Vector3Int>();
             queue.Enqueue(new Vector3Int(x,y,z));
@@ -261,7 +276,7 @@ public class ObjDestructible : MonoBehaviour
                 foreach (Vector3Int d in Neighbours) {
                     Vector3Int n = p + d;
                     if (n.x < 0 || n.y < 0 || n.z < 0 || n.x >= sx || n.y >= sy || n.z >= sz) continue;
-                    if (seen[n.x,n.y,n.z] || cells[n.x,n.y,n.z] == 0) continue;
+                    if (seen[n.x,n.y,n.z] || sourceCells[n.x,n.y,n.z] == 0) continue;
                     seen[n.x,n.y,n.z] = true;
                     queue.Enqueue(n);
                 }

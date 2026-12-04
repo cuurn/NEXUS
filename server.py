@@ -588,6 +588,14 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 log('integration error', p, e)
                 return self._json({'error': str(e)[:300]}, 500)
+        if p.startswith('/api/stats/'):
+            try:
+                body = json.loads(raw.decode('utf-8') or '{}')
+                if STATSMOD.handle_post(self, p, body if isinstance(body, dict) else {}, self._json):
+                    return
+            except Exception as e:
+                log('stats error', p, e)
+                return self._json({'error': str(e)[:300]}, 500)
         if p.startswith('/api/spotify/'):                      # from the page or NEXUS (like hotkey)
             try:
                 body = json.loads(raw.decode('utf-8') or '{}')

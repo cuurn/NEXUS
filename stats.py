@@ -357,7 +357,66 @@ def heatmap(metric='screen', app='', days=90):
             'apps': app_rows, 'has': any(any(row) for row in grid), 'since': first_data.isoformat() if first_data else ''}
 
 
+
+# ---------------------------------------------------------------- manual Spotify Wrapped counter
+SPOTIFY_YEAR_FILE = os.path.join(ROOT, 'data', 'spotify_yearly.json')
+
+def _spotify_year_load():
+    try:
+        with open(SPOTIFY_YEAR_FILE, encoding='utf-8') as f:
+            d = json.load(f)
+        if isinstance(d, dict) and isinstance(d.get('baselineSecs'), (int, float)):
+            d.setdefault('startedAt', dt.datetime.now().astimezone().isoformat(timespec='seconds'))
+            d.setdefault('undo', [])
+            return d
+    except (OSError, ValueError):
+        pass
+    # Start at the current all-time total so this counter begins now, not retroactively.
+    current = listening()['allSecs']
+    d = {'baselineSecs': current, 'startedAt': dt.datetime.now().astimezone().isoformat(timespec='seconds'), 'undo': []}
+    _spotify_year_save(d)
+    return d
+
+def _spotify_year_save(d):
+    os.makedirs(os.path.dirname(SPOTIFY_YEAR_FILE), exist_ok=True)
+    tmp = SPOTIFY_YEAR_FILE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(d, f, ensure_ascii=False)
+    os.replace(tmp, SPOTIFY_YEAR_FILE)
+
+def spotify_yearly():
+    d = _spotify_year_load()
+    current = listening()['allSecs']
+    secs = max(0, current - int(d.get('baselineSecs') or 0))
+    return {'secs': secs, 'hours': round(secs / 3600, 2), 'startedAt': d.get('startedAt'),
+            'undoAvailable': bool(d.get('undo')), 'source': 'NEXUS Spotify playback tracker'}
+
+def spotify_yearly_action(action):
+    d = _spotify_year_load()
+    current = listening()['allSecs']
+    if action == 'reset':
+        d.setdefault('undo', []).append({'baselineSecs': int(d.get('baselineSecs') or 0), 'startedAt': d.get('startedAt')})
+        d['undo'] = d['undo'][-20:]
+        d['baselineSecs'] = current
+        d['startedAt'] = dt.datetime.now().astimezone().isoformat(timespec='seconds')
+        _spotify_year_save(d)
+        return spotify_yearly()
+    if action == 'undo':
+        stack = d.get('undo') or []
+        if not stack:
+            return spotify_yearly()
+        prev = stack.pop()
+        d['baselineSecs'] = int(prev.get('baselineSecs') or 0)
+        d['startedAt'] = prev.get('startedAt') or d.get('startedAt')
+        d['undo'] = stack
+        _spotify_year_save(d)
+        return spotify_yearly()
+    raise ValueError('Unknown counter action')
+
 def handle_get(h, p, q, json_out, send):
+    if p == '/api/stats/spotify-yearly':
+        json_out(spotify_yearly())
+        return True
     if p == '/api/stats/heatmap':
         g = lambda k, d='': (q.get(k) or [d])[0]
         try:
@@ -384,5 +443,15 @@ def handle_get(h, p, q, json_out, send):
         return True
     if p == '/api/stats/calendar':
         json_out(calendar())
+        return True
+    return False
+
+
+def handle_post(h, p, body, json_out):
+    if p == '/api/stats/spotify-yearly':
+        try:
+            json_out(spotify_yearly_action(str(body.get('action') or '')))
+        except Exception as e:
+            json_out({'error': str(e)[:300]}, 400)
         return True
     return False

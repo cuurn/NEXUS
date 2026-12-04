@@ -402,12 +402,15 @@ class VoxelConcreteApp:
         if not items:
             return
         # Default to the most-used neutral grey, otherwise most-used colour.
+        # Only consider colours actually used by voxels when choosing the default.
+        # Unused palette entries are listed for reference, but must never be auto-selected.
+        used_items = [(label, idx) for label, idx in items if counts[idx] > 0]
         gray_candidates = []
-        for label, idx in items:
+        for label, idx in used_items:
             r, g, b, _ = self.palette[idx - 1]
             if max(r, g, b) - min(r, g, b) <= 35:
                 gray_candidates.append((counts[idx], idx))
-        chosen = max(gray_candidates)[1] if gray_candidates else max((counts[idx], idx) for _, idx in items)[1]
+        chosen = max(gray_candidates)[1] if gray_candidates else max((counts[idx], idx) for _, idx in used_items)[1]
         chosen_pos = next(i for i, (_, idx) in enumerate(items) if idx == chosen)
         self.color_combo.current(chosen_pos)
         self._update_swatch(chosen)

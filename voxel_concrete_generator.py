@@ -13,7 +13,7 @@ import random
 import struct
 import tkinter as tk
 import os
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, colorchooser
 from collections import Counter
 
 APP_TITLE = "Voxel Concrete Generator"
@@ -156,7 +156,7 @@ def value_noise(x, y, z, scale, seed):
     return lerp(a, b, tz) * 2.0 - 1.0
 
 
-def generate_variation(models, palette, target_index, threshold, blobs, streaks, spots, strength, seed, progress=None):
+def generate_variation(models, palette, target_index, threshold, blobs, streaks, spots, strength, seed, progress=None, output_color=None):
     used = {v[3] for m in models for v in m["voxels"] if v[3] != 0}
     free_indices = [i for i in range(1, 256) if i not in used]
     if not free_indices:
@@ -166,7 +166,7 @@ def generate_variation(models, palette, target_index, threshold, blobs, streaks,
             "colour variations from the model or simplifying its palette in MagicaVoxel."
         )
 
-    base = palette[target_index - 1]
+    base = tuple(output_color) + (255,) if output_color is not None else palette[target_index - 1]
     # Use up to nine discrete shades, constrained by available palette slots.
     shade_count = min(9, len(free_indices))
     shade_indices = free_indices[:shade_count]
@@ -266,6 +266,7 @@ class VoxelConcreteApp:
         self.palette = None
         self.version = None
         self.palette_items = []
+        self.output_color = None
         self._build_ui()
 
     def _build_ui(self):
@@ -294,12 +295,15 @@ class VoxelConcreteApp:
         material.pack(fill="x", pady=(0, 10))
         matrow = ttk.Frame(material)
         matrow.pack(fill="x")
-        ttk.Label(matrow, text="Palette colour:").pack(side="left")
+        ttk.Label(matrow, text="Source material:").pack(side="left")
         self.color_combo = ttk.Combobox(matrow, state="readonly", width=34)
         self.color_combo.pack(side="left", padx=8)
         self.color_combo.bind("<<ComboboxSelected>>", self._palette_selected)
         self.swatch = tk.Canvas(matrow, width=38, height=26, highlightthickness=1, highlightbackground="#777")
         self.swatch.pack(side="left", padx=4)
+        ttk.Button(matrow, text="Choose new output colour…", command=self._choose_output_color).pack(side="left", padx=(8, 0))
+        self.output_label = ttk.Label(material, text="Output colour: same as selected source material")
+        self.output_label.pack(anchor="w", pady=(6, 0))
         ttk.Label(matrow, text="Match threshold:").pack(side="left", padx=(18, 4))
         self.threshold = tk.IntVar(value=DEFAULTS["threshold"])
         ttk.Spinbox(matrow, from_=0, to=180, textvariable=self.threshold, width=5).pack(side="left")
@@ -388,10 +392,10 @@ class VoxelConcreteApp:
         items = []
         for idx in range(1, 256):
             r, g, b, a = self.palette[idx - 1]
-            if counts[idx] == 0:
-                continue
-            # Include all used colours; make neutral greys easier to spot in the list.
-            label = f"Index {idx:3d}  #{r:02X}{g:02X}{b:02X}  ({counts[idx]:,} voxels)"
+            # Show every palette entry, including unused entries, so the selector
+            # remains usable even when the model uses only one white material.
+            usage = f"{counts[idx]:,} voxels" if counts[idx] else "unused"
+            label = f"Index {idx:3d}  #{r:02X}{g:02X}{b:02X}  ({usage})"
             items.append((label, idx))
         self.palette_items = items
         self.color_combo["values"] = [x[0] for x in items]
@@ -411,7 +415,30 @@ class VoxelConcreteApp:
     def _palette_selected(self, _event=None):
         pos = self.color_combo.current()
         if 0 <= pos < len(self.palette_items):
-            self._update_swatch(self.palette_items[pos][1])
+            idx = self.palette_items[pos][1]
+            self._update_swatch(idx)
+            if self.output_color is None:
+                self.output_label.configure(text="Output colour: same as selected source material")
+
+    def _choose_output_color(self):
+        initial = self.output_color
+        if initial is None:
+            pos = self.color_combo.current()
+            if 0 <= pos < len(self.palette_items):
+                initial = self.palette[self.palette_items[pos][1] - 1][:3]
+            else:
+                initial = (190, 190, 190)
+        result = colorchooser.askcolor(
+            color="#%02x%02x%02x" % tuple(initial),
+            title="Choose generated concrete base colour",
+            parent=self.root
+        )
+        if result and result[0]:
+            self.output_color = tuple(int(round(c)) for c in result[0])
+            r, g, b = self.output_color
+            self.output_label.configure(text=f"Output colour: #{r:02X}{g:02X}{b:02X}")
+            self.swatch.delete("all")
+            self.swatch.create_rectangle(1, 1, 37, 25, fill=f"#{r:02x}{g:02x}{b:02x}", outline="")
 
     def _update_swatch(self, idx):
         r, g, b, _ = self.palette[idx - 1]
@@ -444,7 +471,7 @@ class VoxelConcreteApp:
             new_palette, changed, considered, shade_count = generate_variation(
                 working_models, list(self.palette), target_idx, threshold,
                 settings["blobs"], settings["streaks"], settings["spots"],
-                settings["strength"], seed
+                settings["strength"], seed, output_color=self.output_color
             )
             out_data = encode_vox(self.version, self.chunks, working_models, new_palette)
         except Exception as exc:

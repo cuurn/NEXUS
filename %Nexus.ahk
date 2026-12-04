@@ -7253,6 +7253,7 @@ SpotifyWebToggle(open := true) {
         DllCall("ShowWindow", "Ptr", WebCh, "Int", 0)
         SpotifyWebLayout()
         DllCall("ShowWindow", "Ptr", SpWebHwnd, "Int", 5)
+        try WinActivate("ahk_id " SpWebHwnd)
         return
     }
     if SpWebLaunching
@@ -7296,6 +7297,7 @@ SpotifyWebAdopt() {
             DllCall("ShowWindow", "Ptr", WebCh, "Int", 0)
             SpotifyWebLayout()
             DllCall("ShowWindow", "Ptr", SpWebHwnd, "Int", 5)
+            try WinActivate("ahk_id " SpWebHwnd)
             NxLog("spotify web: hosted browser window inside NEXUS")
             return
         } catch {

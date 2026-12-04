@@ -7318,6 +7318,7 @@ SpotifyWebLayout() {
 ^+F12::SpotifyWebToggle(false)
 #HotIf
 WebHostLayout() {
+    global SpWebHwnd, SpWebVisible
     if !WebHost || !WebCh
         return
     rc := Buffer(16)

@@ -18,7 +18,7 @@ public class VoxelPCPlayerController : MonoBehaviour
 
     [Header("Interaction")]
     public float reach = 7f;
-    public float damageRadius = 0.35f;
+    public float damageRadius = 0.22f;
     public float pickupDistance = 2.5f;
     public float throwImpulse = 9f;
     public LayerMask interactionMask = ~0;
@@ -90,7 +90,7 @@ public class VoxelPCPlayerController : MonoBehaviour
 
         ObjDestructible destructible = hit.collider.GetComponentInParent<ObjDestructible>();
         if (destructible != null) {
-            destructible.DamageAtWorldPosition(hit.point, damageRadius);
+            destructible.DamageAtWorldPosition(hit.point, damageRadius, hit.normal);
             return;
         }
 
